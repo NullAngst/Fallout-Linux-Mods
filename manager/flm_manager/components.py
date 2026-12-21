@@ -5,7 +5,7 @@ order when you press Go. Each one can say whether it is already done.
 
     Game ini fixes           ours: archive invalidation, mod NPC faces, multi-core fix
     Anniversary Patcher      lStewieAl's: back to 1.7.0.3, 4GB aware, mod limit fix (Nexus download)
-    FOSE                     the script extender, from its own site
+    FOSE                     the script extender, from the player's download (or its own site)
     fo3_linux                ours: tick fix, bigger hashtables, fast exit
     Decompress archives      ours: the game's archives stored uncompressed
     Frame cap                DXVK's own limiter, at 60 so the physics stay sane
@@ -26,7 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
-from flm_manager import archives, decompress, downloads, ini_fixes, pe_info, sources, wine
+from flm_manager import archives, decompress, downloads, ini_fixes, mod_folder, pe_info, sources, wine
 from flm_manager.games import find_ci, resource
 from flm_manager.library import ROOT_FOLDER
 from flm_manager.session import Session
@@ -52,6 +52,22 @@ class Step:
     default: bool
     nexus_id: int | None = None   # needs an archive the user downloads from this Nexus page
     optional: bool = False
+    names: tuple[str, ...] = ()   # words in the archive's name, when it was not downloaded from Nexus
+    archive_optional: bool = False  # runs without a picked archive (FOSE falls back to its own site)
+
+    def find_archive(self, s: Session) -> Path | None:
+        """This step's archive in the player's mod folder, or a Mod Manager Download that landed in the library."""
+        if not self.nexus_id:
+            return None
+        found = mod_folder.find(s.settings.mod_folder(s.game.key), self.nexus_id, self.names)
+        if found:
+            return found
+        marker = s.library.downloads / f".nexus-{self.nexus_id}"
+        if marker.is_file():
+            p = s.library.downloads / marker.read_text().strip()
+            if p.exists():
+                return p
+        return None
 
     def status(self, s: Session) -> Status:
         return STATUS[self.key](s)
@@ -67,9 +83,11 @@ STEPS: tuple[Step, ...] = (
     Step("anniversary_patcher", "Fallout Anniversary Patcher",
          "lStewieAl's patcher turns the store's 1.7.0.4 exe back into 1.7.0.3 so FOSE works, makes it 4GB aware, "
          "fixes the mod limit and removes what is left of Games for Windows LIVE. Download it from Nexus, then pick the archive.",
-         True, nexus_id=sources.FO3_ANNIVERSARY_PATCHER),
-    Step("fose", "FOSE 1.3 beta 2",
-         "The Fallout Script Extender, downloaded from its own site. After the patcher, Fallout3.exe loads it by itself.", True),
+         True, nexus_id=sources.FO3_ANNIVERSARY_PATCHER, names=("anniversary patcher",)),
+    Step("fose", "FOSE 1.3",
+         "The Fallout Script Extender. Download it from its Nexus page (or fose.silverlock.org) and pick the archive; "
+         "with none picked, FLM-Manager tries fose.silverlock.org itself. After the patcher, Fallout3.exe loads it by itself.",
+         True, nexus_id=sources.FO3_FOSE_NEXUS, names=("script extender", "fose_v1"), archive_optional=True),
     Step("fo3_linux", "fo3_linux plugin",
          "Ours: the tick fix for 60 FPS micro stutter, bigger lookup tables, and a quick, clean exit. "
          "Replaces Fallout Stutter Remover; steps aside for lStewieAl's tick fix if you use it.", True),
@@ -80,7 +98,8 @@ STEPS: tuple[Step, ...] = (
          "Caps the frame rate with DXVK's own limiter. Fallout 3's physics misbehave above 60 FPS unless a physics fix is installed.", True),
     Step("esm_patcher", "Unofficial Fallout 3 ESM Patcher",
          "Optional, needed by the Updated Unofficial Fallout 3 Patch: patches the game's own .esm files with fixes. "
-         "Download it from Nexus, then pick the archive.", False, nexus_id=sources.FO3_ESM_PATCHER, optional=True),
+         "Download it from Nexus, then pick the archive.", False, nexus_id=sources.FO3_ESM_PATCHER, optional=True,
+         names=("esm patcher",)),
 )
 
 
@@ -121,6 +140,20 @@ def _patcher_status(s: Session) -> Status:
                   + ("" if info.large_address_aware else ", not 4GB aware"))
 
 
+def _unpack(source: Path, tmp: Path) -> Path:
+    """The folder to read a download from: the folder itself if it was extracted by hand, else a fresh unpack."""
+    if source.is_dir():
+        return source
+    archives.extract(source, tmp)
+    return tmp
+
+
+def _log_file(s: Session, name: str) -> Path:
+    logs = s.library.dir / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    return logs / name
+
+
 def _find(folder: Path, name: str) -> Path | None:
     for p in folder.rglob("*"):
         if p.is_file() and p.name.lower() == name.lower():
@@ -135,8 +168,7 @@ def _patcher_apply(s: Session, log: Log, archive: Path | None) -> None:
     if not archive:
         raise RuntimeError(f"Download the Fallout Anniversary Patcher from {sources.nexus_files_page(s.game.nexus_game, sources.FO3_ANNIVERSARY_PATCHER)} and pick the archive.")
     with tempfile.TemporaryDirectory(prefix="flm-patcher-") as tmp:
-        archives.extract(archive, Path(tmp))
-        patcher = _find(Path(tmp), "Patcher.exe")
+        patcher = _find(_unpack(archive, Path(tmp)), "Patcher.exe")
         if not patcher:
             raise RuntimeError(f"{archive.name} has no Patcher.exe; is it the Fallout Anniversary Patcher?")
         # The patcher works on the game folder it sits in, so its files go there
@@ -148,7 +180,8 @@ def _patcher_apply(s: Session, log: Log, archive: Path | None) -> None:
                 shutil.copy2(p, dest)
                 copied.append(dest.relative_to(s.game_dir).as_posix())
         log(f"Copied the patcher into the game folder: {', '.join(copied)}")
-        wine.run(s.install, s.game, s.game_dir / "Patcher.exe", s.scratch_prefix, log)
+        wine.run(s.install, s.game, s.game_dir / "Patcher.exe", s.scratch_prefix, log,
+                 done=lambda: _patcher_status(s).done is True, log_file=_log_file(s, "anniversary_patcher.log"))
     st = _patcher_status(s)
     log(st.text)
     if not st.done:
@@ -166,19 +199,25 @@ def _fose_status(s: Session) -> Status:
     return Status(True, "Installed" + ("" if s.library.get(FOSE_MOD) else " (by hand, not by FLM-Manager)"))
 
 
-def _fose_apply(s: Session, log: Log, _archive) -> None:
-    archive = s.library.downloads / Path(sources.FOSE_URL).name
-    if not archive.is_file():
-        log(f"Downloading {sources.FOSE_URL}")
-        downloads.fetch(sources.FOSE_URL, archive)
+def _fose_apply(s: Session, log: Log, archive: Path | None) -> None:
+    if not archive:
+        archive = s.library.downloads / Path(sources.FOSE_URL).name
+        if not archive.is_file():
+            log(f"No FOSE archive picked; trying {sources.FOSE_URL}")
+            try:
+                downloads.fetch(sources.FOSE_URL, archive)
+            except OSError as e:
+                raise RuntimeError(f"Could not download FOSE ({e}). Download it yourself from "
+                                   f"{sources.nexus_files_page(s.game.nexus_game, sources.FO3_FOSE_NEXUS)} or {sources.FOSE_HOME}, "
+                                   "then pick the archive (or put it in your mod folder) and press Go again.") from e
     with tempfile.TemporaryDirectory(prefix="flm-fose-") as tmp:
-        archives.extract(archive, Path(tmp))
-        files = [(p, f"{ROOT_FOLDER}/{p.name}") for p in Path(tmp).rglob("*")
+        folder = _unpack(archive, Path(tmp))
+        files = [(p, f"{ROOT_FOLDER}/{p.name}") for p in folder.rglob("*")
                  if p.is_file() and p.name.lower().startswith("fose_") and p.suffix.lower() in (".dll", ".exe")]
-        if not any(d.endswith("fose_1_7.dll") for _, d in files):
-            raise RuntimeError(f"{archive.name} does not hold fose_1_7.dll; the download may be damaged. Delete it from the library's downloads folder and try again.")
-        s.library.add_folder("FOSE (script extender)", files, id=FOSE_MOD, source=f"component:{FOSE_MOD}", version="1.3 beta 2")
-    log(f"Staged FOSE: {', '.join(Path(d).name for _, d in files)}")
+        if not any(d.lower().endswith("fose_1_7.dll") for _, d in files):
+            raise RuntimeError(f"{archive.name} does not hold fose_1_7.dll. Is it FOSE 1.2 or 1.3? A damaged download can cause this too.")
+        s.library.add_folder("FOSE (script extender)", files, id=FOSE_MOD, source=archive.name)
+    log(f"Staged FOSE from {archive.name}: {', '.join(Path(d).name for _, d in files)}")
     s.deploy(log)
 
 
@@ -280,12 +319,11 @@ def _esm_apply(s: Session, log: Log, archive: Path | None) -> None:
     if not archive:
         raise RuntimeError(f"Download the ESM Patcher from {sources.nexus_files_page(s.game.nexus_game, sources.FO3_ESM_PATCHER)} and pick the archive.")
     with tempfile.TemporaryDirectory(prefix="flm-esm-") as tmp:
-        archives.extract(archive, Path(tmp))
-        exes = [p for p in Path(tmp).rglob("*.exe")]
+        exes = [p for p in _unpack(archive, Path(tmp)).rglob("*.exe")]
         if not exes:
             raise RuntimeError(f"{archive.name} has no installer exe")
         log("The ESM Patcher opens its own window. Point it at the game folder if it asks.")
-        code = wine.run(s.install, s.game, exes[0], s.scratch_prefix, log)
+        code = wine.run(s.install, s.game, exes[0], s.scratch_prefix, log, log_file=_log_file(s, "esm_patcher.log"))
     if code == 0:
         (s.library.dir / "esm_patcher.done").write_text(datetime.date.today().isoformat())
 

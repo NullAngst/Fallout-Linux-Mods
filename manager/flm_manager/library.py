@@ -211,7 +211,15 @@ def plan_plain(folder: Path) -> list[tuple[Path, str]]:
 
 
 def unpack(archive: Path, scratch: Path) -> tuple[Path, fomod.Installer | None]:
-    """Unpacks archive into scratch. Returns the folder and its FOMOD installer, if it has one."""
-    archives.extract(archive, scratch)
-    root = fomod.find_root(scratch)
-    return scratch, fomod.load(root) if root else None
+    """The folder to install from, and its FOMOD installer if it has one.
+
+    An archive is unpacked into scratch. A folder (a mod someone extracted by
+    hand) is read where it is; nothing in it is changed.
+    """
+    if archive.is_dir():
+        folder = archive
+    else:
+        archives.extract(archive, scratch)
+        folder = scratch
+    root = fomod.find_root(folder)
+    return folder, fomod.load(root) if root else None

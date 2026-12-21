@@ -20,6 +20,11 @@ class Settings:
     keep_bsa_originals: bool = True
     last_install: str = ""              # game folder last opened
     ini_fixes: list[str] = field(default_factory=lambda: ["archive_invalidation", "facegen", "multicore"])
+    mod_folders: dict[str, str] = field(default_factory=dict)   # game key -> folder holding the downloaded archives
+
+    def mod_folder(self, game_key: str) -> Path | None:
+        value = self.mod_folders.get(game_key, "")
+        return Path(value).expanduser() if value else None
 
     @classmethod
     def load(cls) -> "Settings":

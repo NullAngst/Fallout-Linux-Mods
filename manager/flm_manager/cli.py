@@ -2,8 +2,10 @@
 
     flm-manager find
     flm-manager status  [-g GAME_FOLDER]
-    flm-manager setup   [-g GAME_FOLDER] [--steps ini_fixes,fose,...] [--patcher ARCHIVE] [--esm-patcher ARCHIVE]
-    flm-manager install ARCHIVE [-g GAME_FOLDER] [--name NAME] [--disabled]
+    flm-manager mod-folder [PATH]       show or set the folder your downloaded mod archives are kept in
+    flm-manager available [-g GAME_FOLDER]   what is in that folder, and whether it is installed
+    flm-manager setup   [-g GAME_FOLDER] [--steps ini_fixes,fose,...] [--patcher ARCHIVE] [--fose ARCHIVE] [--esm-patcher ARCHIVE]
+    flm-manager install ARCHIVE_OR_FOLDER [-g GAME_FOLDER] [--name NAME] [--disabled]
     flm-manager list    [-g GAME_FOLDER]
     flm-manager enable|disable|remove MOD_ID [-g GAME_FOLDER]
     flm-manager deploy | purge [-g GAME_FOLDER]
@@ -21,7 +23,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from flm_manager import components, finder, known_mods, nexus, plugins
+from flm_manager import components, finder, known_mods, mod_folder, nexus, plugins
 from flm_manager.games import FALLOUT3, Game
 from flm_manager.mod_install import install_archive
 from flm_manager.session import Session
@@ -59,6 +61,7 @@ def main(argv: list[str]) -> int:
     p.add_argument("-g", "--game")
     p.add_argument("--steps", help="comma separated; default: every step on by default")
     p.add_argument("--patcher", help="Fallout Anniversary Patcher archive")
+    p.add_argument("--fose", help="FOSE archive")
     p.add_argument("--esm-patcher", help="ESM Patcher archive")
     p = sub.add_parser("install")
     p.add_argument("archive")
@@ -76,6 +79,10 @@ def main(argv: list[str]) -> int:
     p.add_argument("url")
     p.add_argument("-g", "--game")
     sub.add_parser("register-nxm")
+    p = sub.add_parser("mod-folder")
+    p.add_argument("path", nargs="?")
+    p = sub.add_parser("available")
+    p.add_argument("-g", "--game")
     a = ap.parse_args(argv)
 
     settings = Settings.load()
@@ -87,6 +94,15 @@ def main(argv: list[str]) -> int:
         return 0
     if a.cmd == "register-nxm":
         print(nexus.register_handler())
+        return 0
+    if a.cmd == "mod-folder":
+        if a.path:
+            folder = Path(a.path).expanduser().resolve()
+            if not folder.is_dir():
+                sys.exit(f"error: {folder} is not a folder")
+            settings.mod_folders[game.key] = str(folder)
+            settings.save()
+        print(settings.mod_folder(game.key) or "not set")
         return 0
 
     s = _pick(game, getattr(a, "game", None), settings)
@@ -107,14 +123,16 @@ def main(argv: list[str]) -> int:
         return 0
     if a.cmd == "setup":
         wanted = a.steps.split(",") if a.steps else [st.key for st in components.STEPS if st.default]
-        archives_for = {"anniversary_patcher": a.patcher, "esm_patcher": a.esm_patcher}
+        archives_for = {"anniversary_patcher": a.patcher, "fose": a.fose, "esm_patcher": a.esm_patcher}
         for step in components.STEPS:
             if step.key not in wanted:
                 continue
             print(f"==> {step.title}")
-            arc = archives_for.get(step.key)
+            arc = Path(archives_for[step.key]).expanduser() if archives_for.get(step.key) else step.find_archive(s)
+            if arc:
+                print(f"Using {arc}")
             try:
-                step.apply(s, print, Path(arc).expanduser() if arc else None)
+                step.apply(s, print, arc)
             except Exception as e:
                 print(f"error: {e}", file=sys.stderr)
                 return 1
@@ -122,6 +140,15 @@ def main(argv: list[str]) -> int:
     if a.cmd == "install":
         install_archive(s, Path(a.archive).expanduser(), a.name, not a.disabled)
         s.deploy(print)
+        return 0
+    if a.cmd == "available":
+        folder = settings.mod_folder(game.key)
+        if not folder:
+            sys.exit("error: no mod folder set; use: flm-manager --cli mod-folder ~/path/to/your/mods")
+        installed = {m.source for m in s.library.mods}
+        for e in mod_folder.scan(folder):
+            mark = "x" if e.path.name in installed else " "
+            print(f"[{mark}] {e.path.name}{'/' if e.is_folder else ''}" + (f"  (Nexus {e.nexus_id})" if e.nexus_id else ""))
         return 0
     if a.cmd == "list":
         for i, m in enumerate(s.library.mods):

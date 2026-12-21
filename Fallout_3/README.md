@@ -8,7 +8,7 @@ The idea is a framework: a store copy of the game brought up to the state mod au
 
 1. Start the game once from Steam or GOG and quit at the main menu, so it writes its ini files.
 2. Run FLM-Manager and let it find the game.
-3. Download the Fallout Anniversary Patcher from Nexus (the Setup page links it) and pick the archive.
+3. Download the Fallout Anniversary Patcher and FOSE from Nexus (the Setup page links both) into one folder, and set that folder on the Settings page. Leave the archives as they came, no need to extract them.
 4. Press Go.
 
 [SETUP_GAME.md](SETUP_GAME.md) goes through it in detail for Steam, Steam Flatpak and GOG, and covers the command line too.
@@ -19,7 +19,7 @@ The idea is a framework: a store copy of the game brought up to the state mod au
 |---|---|---|
 | Game ini fixes | Ours. `bInvalidateOlderFiles=1` and a blank `SInvalidationFile`, with a tiny archive first in `SArchiveList`, so loose mod files win; `bLoadFaceGenHeadEGTFiles=1` so mod NPCs get the right faces; `bUseThreadedAI=1` and `iNumHWThreads=2`, the fix for crashing at start on CPUs with many cores. Your original ini is kept as `Fallout.ini.flm-backup` | ArchiveInvalidation Invalidated |
 | Fallout Anniversary Patcher | lStewieAl's patcher, run under whatever runs your game. The Steam, GOG and Epic builds are 1.7.0.4, which FOSE does not support; the patcher takes the exe back to 1.7.0.3, makes it 4GB aware, fixes the mod limit, removes what is left of Games for Windows LIVE, and makes Fallout3.exe load FOSE by itself | Games for Windows LIVE Disabler |
-| FOSE 1.3 beta 2 | The script extender, downloaded from fose.silverlock.org at install time, as its authors ask | |
+| FOSE 1.3 beta 2 | The script extender, from the archive you downloaded (Nexus 8606 or fose.silverlock.org). With none picked or found, FLM-Manager tries fose.silverlock.org itself | |
 | fo3_linux | Ours, see below | Fallout Stutter Remover |
 | Decompress archives | Ours. Rewrites the game's own `.bsa` files with every file stored uncompressed, keeping their order, names and flags, so streaming in new areas is a plain read instead of inflating on the fly. The originals are kept in the library unless you turn that off | FO3 BSA Decompressor |
 | Frame cap | Writes `d3d9.maxFrameRate = 60` to `dxvk.conf` in the game folder, using DXVK's own limiter. The engine's physics misbehave above 60 FPS | Stutter Remover's frame limiter |
@@ -55,7 +55,9 @@ The log is `fo3_linux.log` in the game folder. The last run's log is kept as `fo
 
 ## The mod manager
 
-The Mods page installs archives (zip, 7z, rar), runs FOMOD installers with their pictures and options, and keeps every mod in its own folder in a library outside the game. Deploy links the enabled ones into the game (copies them when the library sits on another drive), lower in the list winning conflicts, and backs up any game file a mod replaces. Purge puts the game folder back exactly as it was. Edits you make to a mod's ini in the game folder are kept on the next deploy.
+Set the folder you keep your downloads in on the Settings page (mine is `~/Games/Fallout_Mods/Fallout_3`) and the top of the Mods page lists everything in it: archives as downloaded and folders already extracted. Tick and press Install ticked. Open mod folder and Open library open those folders in your file manager.
+
+The Mods page installs archives (zip, 7z, rar) and extracted folders, runs FOMOD installers with their pictures and options, and keeps every mod in its own folder in a library outside the game. Deploy links the enabled ones into the game (copies them when the library sits on another drive), lower in the list winning conflicts, and backs up any game file a mod replaces. Purge puts the game folder back exactly as it was. Edits you make to a mod's ini in the game folder are kept on the next deploy.
 
 Paths are matched without regard to case, so a mod's `Textures/` lands in the game's `textures/` instead of making a second folder Wine would never see.
 
@@ -67,6 +69,8 @@ Mod Manager Download on Nexus works once you add your API key and press "Handle 
 
 - **The Anniversary Patcher says invalid executable.** The exe is not the current store build. Verify the game files in Steam (Properties, Installed Files) or GOG, then run the step again.
 - **The patcher step says nothing can run Windows programs.** Install protontricks (`flatpak install flathub com.github.Matoking.protontricks` works for both Steam builds), or Wine, then try again.
+- **The patcher step prints a `flatpak override` command.** Flatpak protontricks cannot see the Steam library the game is in. Run the command it printed (or give it that folder in Flatseal), then press Go again. If Proton is installed, FLM-Manager has already tried that next.
+- **A step failed and the output says little.** The full output of each patcher run, Wine's chatter included, is in the library's `logs/` folder (Open library on the Mods page).
 - **FOSE is installed but the game does not load it.** FOSE only works on 1.7.0.3. Check the Setup page says the exe is 1.7.0.3 and 4GB aware; if not, run the Anniversary Patcher step. Start the game with Fallout3.exe as usual: after the patcher it loads FOSE by itself.
 - **The game crashes at the main menu after adding mods.** Look at the Plugins page: a red line there is a missing or late master, the usual cause.
 - **Textures from a mod do not show.** Run the game ini fixes step; archive invalidation is what lets loose files win.

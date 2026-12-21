@@ -17,7 +17,7 @@ Nothing here ships the games or anyone else's mods. You bring your own copy of t
 1. Download `FLM-Manager-x86_64.AppImage` from the [releases page](https://github.com/NullAngst/Fallout-Linux-Mods/releases).
 2. Make it runnable: `chmod +x FLM-Manager-x86_64.AppImage`, or tick "Allow executing file as program" in its file properties.
 3. Start Fallout 3 once from Steam or GOG and quit at the main menu, so the game writes its ini files.
-4. Run FLM-Manager. It finds the game, shows the base setup steps, and Go runs them. [Fallout_3/SETUP_GAME.md](Fallout_3/SETUP_GAME.md) walks through it, including the one download you have to make by hand.
+4. Run FLM-Manager. It finds the game, shows the base setup steps, and Go runs them. [Fallout_3/SETUP_GAME.md](Fallout_3/SETUP_GAME.md) walks through it, including the two downloads you make by hand: the Anniversary Patcher and FOSE.
 
 Now Fallout 3 is patched, loads FOSE by itself, and the Mods page is ready for whatever you want on top.
 
@@ -35,7 +35,7 @@ Now Fallout 3 is patched, loads FOSE by itself, and the Mods page is ready for w
 ## Credits
 
 - lStewieAl: the Fallout Anniversary Patcher, which the base setup runs, and lStewieAl's Tweaks, which fo3_linux steps aside for.
-- Ian Patterson, Stephen Abel and Paul Connelly: FOSE, downloaded from its own site.
+- Ian Patterson, Stephen Abel and Paul Connelly: FOSE, installed from your own download.
 - SkyRanger-1: Fallout Stutter Remover, whose research (the 64 Hz timer, the hashtable sizes, the renderer lock) fo3_linux rewrites. None of its code is used.
 - Timeslip and the ArchiveInvalidation Invalidated author, whose fixes are now ini lines here.
 - hairylegs222 and the Tale of Two Wastelands team: the Updated Unofficial Fallout 3 Patch and the ESM Patcher, which FLM-Manager installs from your downloads.

@@ -22,9 +22,9 @@ If it does not start and says something about FUSE, your system lacks libfuse2. 
 At the top, the game copy it found. Find looks again; Browse picks a folder. The line under it names the store, the exe version, the Wine prefix and where the mod library lives.
 
 1. **Setup.** The base setup steps, each with a checkbox and whether it is done. Press Go to run the ticked ones in order. [Fallout_3/README.md](../Fallout_3/README.md) says what each does.
-2. **Mods.** The library, lowest priority first. Install archive (or drop archives on the list), tick to enable, Up and Down to choose who wins a conflict, then Deploy. Purge takes everything out of the game folder and puts back what mods replaced.
+2. **Mods.** At the top, your mod folder (set on Settings): every archive and extracted folder in it, with its Nexus id and whether it is installed. Tick and press Install ticked. Open mod folder opens it in your file manager. Below, the library, lowest priority first. Install archive or Install folder takes one from anywhere (or drop archives on the list), tick to enable, Up and Down to choose who wins a conflict, then Deploy. Open library opens where the installed copies live. Purge takes everything out of the game folder and puts back what mods replaced.
 3. **Plugins.** Active plugins and load order. Drag, tick, Sort, Save. Red lines are problems that crash the game at the menu; amber lines are notes about specific mods.
-4. **Settings.** Your Nexus API key, the Mod Manager Download handler, the frame cap, whether to keep the original archives, which ini fixes to apply, and fo3_linux's options.
+4. **Settings.** Your mod folder, your Nexus API key, the Mod Manager Download handler, the frame cap, whether to keep the original archives, which ini fixes to apply, and fo3_linux's options.
 
 The output at the bottom shows everything each job does, as the command line would.
 
@@ -38,11 +38,12 @@ Free accounts work. The key is stored in `~/.config/flm-manager/settings.json`, 
 
 ## The command line
 
-`./FLM-Manager-x86_64.AppImage --cli` followed by `find`, `status`, `setup`, `install`, `list`, `enable`, `disable`, `remove`, `deploy`, `purge`, `plugins`, `nxm` or `register-nxm`. [Fallout_3/SETUP_GAME.md](../Fallout_3/SETUP_GAME.md) has examples. From source: `cd manager && python3 -m flm_manager --cli status`.
+`./FLM-Manager-x86_64.AppImage --cli` followed by `find`, `status`, `setup`, `mod-folder`, `available`, `install`, `list`, `enable`, `disable`, `remove`, `deploy`, `purge`, `plugins`, `nxm` or `register-nxm`. [Fallout_3/SETUP_GAME.md](../Fallout_3/SETUP_GAME.md) has examples. From source: `cd manager && python3 -m flm_manager --cli status`.
 
 ## Where things live
 
-- `~/.local/share/flm-manager/fo3/<game folder> <id>/`: the library for one install. `mods/` holds each mod's files, `downloads/` the archives, `backup/` the game files mods replaced, `bsa_originals/` the archives before decompressing, `state.json` the mod list and `deployed.json` what is in the game.
+- `~/.local/share/flm-manager/fo3/<game folder> <id>/`: the library for one install. `mods/` holds each mod's files, `downloads/` the archives, `backup/` the game files mods replaced, `bsa_originals/` the archives before decompressing, `logs/` the full output of each patcher run, `state.json` the mod list and `deployed.json` what is in the game.
+- Your mod folder: wherever you set it. FLM-Manager only reads it; archives stay where you put them.
 - `~/.config/flm-manager/settings.json`: the app's settings.
 - In the game's prefix: `Documents/My Games/Fallout3/Fallout.ini` (and `Fallout.ini.flm-backup`) and `AppData/Local/Fallout3/plugins.txt`.
 
@@ -64,9 +65,10 @@ One feature per file in `flm_manager/`. The core needs only the Python standard 
 | `bsa.py`, `decompress.py` | Bethesda archives, read and written; decompressing the game's own |
 | `wine.py` | Running the patchers with whatever runs the game |
 | `library.py`, `deploy.py` | The mod library; putting mods into the game and taking them out |
+| `mod_folder.py` | Your download folder: what is in it, Nexus ids from file names |
 | `fomod.py` | FOMOD installers: reading, conditions, choices to files |
 | `plugins.py` | Plugin headers, plugins.txt, load order by date, master checks |
 | `known_mods.py`, `known_mods.json` | Notes about specific mods |
-| `nexus.py`, `downloads.py` | nxm links, the Nexus API, downloads |
+| `nexus.py`, `downloads.py` | nxm links, the Nexus API, downloads, and finding the system's CA certificates |
 | `sources.py` | Every URL and Nexus id the app uses |
 | `cli.py`, `app.py` and the `*_page.py` files | The command line and the window |

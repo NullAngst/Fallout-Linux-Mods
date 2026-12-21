@@ -1,5 +1,18 @@
 # Changes
 
+2026.12.21 - Mod folder, FOSE from your own download, patcher and download fixes
+
+* A mod folder per game, set on the Settings page or with `--cli mod-folder`. The Mods page lists it at the top (archives as downloaded and extracted folders, Nexus id, installed or not) with Install ticked, Open mod folder and Refresh; `--cli available` lists it in a terminal
+* The Mods page gains Install folder and Open library, and an extracted folder installs as it is, with no archive needed
+* The Setup page finds the Anniversary Patcher, FOSE and the ESM Patcher in the mod folder by their Nexus id, and says plainly that downloads stay as they came. Pick the archive also takes a file inside an extracted folder
+* FOSE comes from your download (Nexus 8606 or fose.silverlock.org); FLM-Manager only downloads it itself when none is picked or found, and says where to get it if that fails. `--cli setup --fose` points at it
+* Downloads use the system's CA certificates on any distro (Debian, openSUSE, Fedora and Arch paths, then certifi bundled in the AppImage). This was the cause of CERTIFICATE_VERIFY_FAILED on openSUSE, which also hit Nexus downloads
+* The patcher step skips Flatpak protontricks when it is not installed, keeps trying the next runner (protontricks, Proton for either Steam build, Heroic, Bottles, Wine) until the exe is actually patched, shows the `flatpak override` command when protontricks cannot see the Steam library, and hides Wine's chatter and crash dumps from the output while keeping the full log in the library's `logs/` folder
+* The mod folder list on the Mods page is taller, so more than two downloads show
+* Tests for the mod folder, the CA bundle search, the runner fall-through and log filtering, and FOSE from an extracted folder
+
+Reasons for changes: reported from a first run on openSUSE with Steam. Mods kept in one download folder had to be picked one at a time, nothing said whether to extract them, and there was no quick way to open the folders involved. FOSE's automatic download failed with a certificate error, which turned out to be the AppImage's Python not finding openSUSE's certificate store. The patcher ran on the third try only, after two runners failed without falling through, and buried the result under Wine's output.
+
 2026.12.20 - Fallout 3 base setup, fo3_linux and FLM-Manager
 
 * Repository layout after Silent_Hill_Linux_Mods: a folder per game, shared C++ in common/, MinGW cross build with CMake, the app in manager/, a build workflow that runs checks on pushes and attaches release files only when run by hand on a tag

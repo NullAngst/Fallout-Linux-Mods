@@ -29,7 +29,8 @@ from flm_manager.version import __version__
 from flm_manager.worker import Worker
 
 # Nexus pages whose downloads are setup steps, not mods
-SETUP_DOWNLOADS = {sources.FO3_ANNIVERSARY_PATCHER: "anniversary_patcher", sources.FO3_ESM_PATCHER: "esm_patcher"}
+SETUP_DOWNLOADS = {sources.FO3_ANNIVERSARY_PATCHER: "anniversary_patcher", sources.FO3_ESM_PATCHER: "esm_patcher",
+                   sources.FO3_FOSE_NEXUS: "fose"}
 
 
 def open_path(path: Path) -> None:
@@ -241,7 +242,8 @@ class MainWindow(QMainWindow):
         if not picked:
             self.log("Nothing ticked")
             return
-        missing = [step.title for step, arc in picked if step.nexus_id and not arc and not step.status(self.session).done]
+        missing = [step.title for step, arc in picked
+                   if step.nexus_id and not step.archive_optional and not arc and not step.status(self.session).done]
         if missing:
             QMessageBox.information(self, "Archive needed", "Pick the downloaded archive for: " + ", ".join(missing))
             return
