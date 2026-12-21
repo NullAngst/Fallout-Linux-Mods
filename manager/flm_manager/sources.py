@@ -1,0 +1,59 @@
+"""Every outside address FLM-Manager uses: download links, Nexus ids, the API.
+
+Nothing else in the app holds a URL or a Nexus id, so a moved file or a new
+mod page is a one-line change here (maintenance.md lists the checks).
+"""
+
+from __future__ import annotations
+
+REPO = "NullAngst/Fallout-Linux-Mods"
+REPO_URL = f"https://github.com/{REPO}"
+LATEST_RELEASE_API = f"https://api.github.com/repos/{REPO}/releases/latest"
+ISSUES_URL = f"{REPO_URL}/issues"
+
+# FOSE 1.3 beta 2 from its own site. The FOSE team asks that mods link here
+# rather than ship FOSE, so it is downloaded at install time, never bundled.
+FOSE_URL = "https://fose.silverlock.org/beta/fose_v1_3_beta2.7z"
+FOSE_HOME = "https://fose.silverlock.org/"
+
+NEXUS_GAME_FO3 = "fallout3"
+NEXUS_API = "https://api.nexusmods.com/v1"
+NEXUS_API_KEY_PAGE = "https://next.nexusmods.com/settings/api-keys"
+
+
+def nexus_mod_page(game: str, mod_id: int) -> str:
+    return f"https://www.nexusmods.com/{game}/mods/{mod_id}"
+
+
+def nexus_files_page(game: str, mod_id: int) -> str:
+    return f"https://www.nexusmods.com/{game}/mods/{mod_id}?tab=files"
+
+
+def nexus_search(game: str, text: str) -> str:
+    from urllib.parse import quote
+    return f"https://www.nexusmods.com/{game}/search/?gsearch={quote(text)}"
+
+
+# Nexus mod ids for Fallout 3 that the app names. Checked against the mod
+# pages; a mod whose id we could not confirm is linked by search instead.
+FO3_ANNIVERSARY_PATCHER = 24913   # lStewieAl: 1.7.0.4 back to 1.7.0.3, 4GB, mod limit, GFWL removal
+FO3_FOSE_NEXUS = 8606
+FO3_UUF3P = 19122                 # Updated Unofficial Fallout 3 Patch
+FO3_ESM_PATCHER = 25717           # Unofficial Fallout 3 ESM Patcher
+FO3_STEWIE_TWEAKS = 23561         # lStewieAl's Tweaks (includes the tick fix and heap increase)
+FO3_TICK_FIX = 23542              # Fallout 3 Tick Fix, the standalone version
+FO3_SAVE_BLOAT_FIX = 25601        # ActorCause Save Bloat Fix
+FO3_ONETWEAK = 21337              # borderless window
+FO3_STUTTER_REMOVER = 8886
+FO3_GFWL_DISABLER = 1086
+FO3_ARCHIVE_INVALIDATION_INVALIDATED = 944
+FO3_FELLOUT = 2672
+FO3_STREET_LIGHTS = 8069
+FO3_STREET_LIGHTS_WASTELAND = 10045
+
+# 7-Zip's own Linux build, bundled into the AppImage at build time
+SEVEN_ZIP_RELEASES_API = "https://api.github.com/repos/ip7z/7zip/releases/latest"
+
+# Steam app ids
+STEAM_FO3 = 22300
+STEAM_FO3_GOTY = 22370

@@ -1,0 +1,135 @@
+# Pushes to main and pull requests only run checks (and keep a test build).
+# Releases: create the release and its tag on the Releases page first, then
+# run this workflow from Actions on that tag. It builds from the tag and
+# attaches the files to the existing release. Nothing builds on a tag push.
+
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y mingw-w64 cmake ninja-build shellcheck zip g++ python3-pip
+
+      - name: Shellcheck every script
+        run: find . -name '*.sh' -not -path './build/*' -exec shellcheck {} +
+
+      - name: Tests (run on Linux, no game needed)
+        run: |
+          g++ -std=c++20 -O2 -Wall -Wextra -I Fallout_3/src Fallout_3/tests/tick_math_test.cpp -o tick_math_test
+          ./tick_math_test
+          g++ -std=c++20 -O2 -Wall -Wextra -I Fallout_3/src Fallout_3/tests/addresses_test.cpp Fallout_3/src/addresses.cpp -o addresses_test
+          ./addresses_test
+          python3 manager/tests/test_core.py
+          python3 -m pip install --break-system-packages pyflakes
+          python3 -m pyflakes manager
+
+      - name: Build the plugin
+        run: |
+          cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake
+          cmake --build build
+
+      - name: Check exports and imports
+        run: bash tools/check_exports.sh build
+
+      - name: Package
+        run: bash tools/package.sh build dist
+
+      # Every push and pull request leaves fo3_linux.zip as a download on the
+      # run's page (Actions, the run, Artifacts), for testing before a release
+      - name: Keep the test build
+        uses: actions/upload-artifact@v4
+        with:
+          name: test_build_${{ github.sha }}
+          path: dist/*
+          retention-days: 30
+
+  # FLM-Manager. Built on the oldest Ubuntu GitHub offers, so the AppImage
+  # runs on systems with an older glibc too (maintenance.md, 14). It carries
+  # the plugin, so it builds that too.
+  appimage:
+    runs-on: ubuntu-22.04
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Tools, and the libraries Qt's X11 support needs so they go in the AppImage
+        run: sudo apt-get update && sudo apt-get install -y mingw-w64 cmake ninja-build libxcb-cursor0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1
+
+      - name: Build the plugin
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version=$GITHUB_REF_NAME; else version=dev-${GITHUB_SHA::7}; fi
+          cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake -DMODS_VERSION="$version"
+          cmake --build build
+
+      - name: Build FLM-Manager
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version=$GITHUB_REF_NAME; else version=dev-${GITHUB_SHA::7}; fi
+          bash manager/build_appimage.sh "$version" dist
+
+      - name: Keep it
+        uses: actions/upload-artifact@v4
+        with:
+          name: flm_manager_${{ github.sha }}
+          path: dist/FLM-Manager-x86_64.AppImage
+          retention-days: 30
+
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    needs: [check, appimage]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Refuse branches and missing releases
+        run: |
+          if [ "$GITHUB_REF_TYPE" != "tag" ]; then
+            printf 'Run this workflow on a tag, not the branch %s. Pick the tag under "Use workflow from".\n' "$GITHUB_REF_NAME" >&2
+            exit 1
+          fi
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || {
+            printf 'No release exists for tag %s. Create it on the Releases page first.\n' "$GITHUB_REF_NAME" >&2
+            exit 1
+          }
+
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: sudo apt-get update && sudo apt-get install -y mingw-w64 cmake ninja-build zip
+
+      - name: Build the plugin
+        run: |
+          cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake -DMODS_VERSION="$GITHUB_REF_NAME"
+          cmake --build build
+
+      - name: Check exports and imports
+        run: bash tools/check_exports.sh build
+
+      - name: Package
+        run: bash tools/package.sh build dist
+
+      - name: FLM-Manager, from the appimage job
+        uses: actions/download-artifact@v4
+        with:
+          name: flm_manager_${{ github.sha }}
+          path: dist
+
+      - name: Attach to the release
+        run: gh release upload "$GITHUB_REF_NAME" dist/* --clobber --repo "$GITHUB_REPOSITORY"

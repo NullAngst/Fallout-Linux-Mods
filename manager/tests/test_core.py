@@ -1,0 +1,419 @@
+"""Checks FLM-Manager's core on a fake game and prefix in a temporary folder.
+
+No game, Wine or network needed. Run: python3 manager/tests/test_core.py
+"""
+
+from __future__ import annotations
+
+import os
+import struct
+import sys
+import tempfile
+import time
+import unittest
+import zipfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from flm_manager import bsa, deploy, fomod, ini_fixes, known_mods, nexus, pe_info, plugins, prefix  # noqa: E402
+from flm_manager.bethesda_ini import BethesdaIni  # noqa: E402
+from flm_manager.finder import Install, _steam  # noqa: E402
+from flm_manager.games import FALLOUT3  # noqa: E402
+from flm_manager.library import plan_plain  # noqa: E402
+from flm_manager.mod_install import install_archive  # noqa: E402
+from flm_manager.session import Session  # noqa: E402
+from flm_manager.settings import Settings  # noqa: E402
+
+
+def plugin_bytes(masters: list[str], master_flag: bool = False, author: str = "tester") -> bytes:
+    """A minimal TES4 header, as the game and xEdit write it."""
+    sub = b""
+    sub += b"HEDR" + struct.pack("<H", 12) + struct.pack("<fII", 0.94, 3, 0x800)
+    sub += b"CNAM" + struct.pack("<H", len(author) + 1) + author.encode() + b"\x00"
+    for m in masters:
+        raw = m.encode() + b"\x00"
+        sub += b"MAST" + struct.pack("<H", len(raw)) + raw
+        sub += b"DATA" + struct.pack("<H", 8) + b"\x00" * 8
+    head = b"TES4" + struct.pack("<II", len(sub), 1 if master_flag else 0) + b"\x00" * 12
+    return head + sub
+
+
+def make_game(root: Path) -> tuple[Path, Path]:
+    """A fake Steam library with Fallout 3 and its Proton prefix. Returns (game folder, steam root)."""
+    steam = root / "Steam"
+    common = steam / "steamapps/common/Fallout 3 goty"
+    data = common / "Data"
+    (data / "Textures/Armor").mkdir(parents=True)
+    (common / "Fallout3.exe").write_bytes(b"MZ")
+    (common / "Fallout_default.ini").write_bytes(b"[General]\r\nsLanguage=ENGLISH\r\n[Archive]\r\nSArchiveList=Fallout - Textures.bsa, Fallout - Meshes.bsa\r\n")
+    (data / "Textures/Armor/vanilla.dds").write_bytes(b"vanilla")
+    (data / "Fallout3.esm").write_bytes(plugin_bytes([], True))
+    (data / "Anchorage.esm").write_bytes(plugin_bytes(["Fallout3.esm"], True))
+    (steam / "steamapps/appmanifest_22370.acf").write_text('"AppState"\n{\n "appid" "22370"\n "installdir" "Fallout 3 goty"\n}\n')
+    pfx_user = steam / "steamapps/compatdata/22370/pfx/drive_c/users/steamuser"
+    (pfx_user / "Documents/My Games").mkdir(parents=True)
+    (pfx_user / "AppData/Local").mkdir(parents=True)
+    (steam / "steamapps/compatdata/22370/pfx/drive_c/windows").mkdir(parents=True)
+    return common, steam
+
+
+class IniTest(unittest.TestCase):
+    def test_edits_keep_layout(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "Fallout.ini"
+            p.write_bytes(b"; top\r\n[General]\r\nbUseThreadedAI=0\r\n\r\n[Archive]\r\nSArchiveList=a.bsa\r\n")
+            ini = BethesdaIni(p)
+            self.assertEqual(ini.get("general", "BUSETHREADEDAI"), "0")
+            self.assertTrue(ini.set("General", "bUseThreadedAI", "1"))
+            self.assertFalse(ini.set("General", "bUseThreadedAI", "1"))
+            ini.set("General", "iNumHWThreads", "2")
+            ini.set("Display", "iPresentInterval", "1")
+            ini.save()
+            text = p.read_bytes().decode()
+            self.assertIn("; top\r\n[General]\r\nbUseThreadedAI=1\r\niNumHWThreads=2\r\n\r\n[Archive]", text)
+            self.assertTrue(text.endswith("[Display]\r\niPresentInterval=1\r\n"))
+
+
+class BsaTest(unittest.TestCase):
+    def test_hash_matches_a_real_archive(self):
+        # ArchiveInvalidation Invalidated's archive stores file "a" with this hash
+        self.assertEqual(bsa.name_hash("a"), 0x61010061)
+        self.assertEqual(bsa.name_hash("", True), 0)
+
+    def test_round_trip_and_decompress(self):
+        files = {
+            "textures\\armor\\a.dds": os.urandom(5000) + b"x" * 20000,
+            "meshes\\b.nif": b"nif" * 1000,
+            "sound\\fx\\c.wav": b"",
+            "meshes\\deep\\deeper\\d.kf": b"kf data",
+        }
+        for embed in (False, True):
+            with tempfile.TemporaryDirectory() as t:
+                src = Path(t) / "test.bsa"
+                bsa.build(src, files, compress=True, embed_names=embed)
+                a = bsa.read(src)
+                self.assertTrue(a.any_compressed())
+                with open(src, "rb") as f:
+                    got = {f"{fo.name}\\{e.name}": bsa.read_file(a, f, e) for fo, e in a.entries()}
+                self.assertEqual(got, files)
+                out = Path(t) / "out.bsa"
+                n = bsa.decompress(src, out)
+                self.assertEqual(n, len(files))
+                b = bsa.read(out)
+                self.assertFalse(b.any_compressed())
+                self.assertEqual([(fo.hash, [e.hash for e in fo.files]) for fo in a.folders],
+                                 [(fo.hash, [e.hash for e in fo.files]) for fo in b.folders], "order and hashes kept")
+                with open(out, "rb") as f:
+                    got = {f"{fo.name}\\{e.name}": bsa.read_file(b, f, e) for fo, e in b.entries()}
+                self.assertEqual(got, files)
+                # In place works too
+                bsa.decompress(src, src)
+                self.assertFalse(bsa.read(src).any_compressed())
+
+    def test_invalidation_archive_reads_back(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "x.bsa"
+            bsa.write_invalidation_archive(p)
+            a = bsa.read(p)
+            self.assertEqual(a.content, bsa.CONTENT_TEXTURES)
+            self.assertEqual(len(list(a.entries())), 1)
+
+
+FOMOD_XML = """<?xml version="1.0" encoding="UTF-16"?>
+<config xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <moduleName>Test Mod</moduleName>
+  <requiredInstallFiles><folder source="Core" destination="" /></requiredInstallFiles>
+  <installSteps order="Explicit">
+    <installStep name="Main">
+      <optionalFileGroups order="Explicit">
+        <group name="Look" type="SelectExactlyOne">
+          <plugins order="Explicit">
+            <plugin name="Bright">
+              <description>bright</description>
+              <files><file source="options\\BRIGHT\\look.esp" destination="look.esp" /></files>
+              <conditionFlags><flag name="look">bright</flag></conditionFlags>
+              <typeDescriptor><type name="Optional"/></typeDescriptor>
+            </plugin>
+            <plugin name="Dark">
+              <files><file source="Options\\Dark\\look.esp" destination="look.esp" /></files>
+              <conditionFlags><flag name="look">dark</flag></conditionFlags>
+              <typeDescriptor><type name="Recommended"/></typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+        <group name="DLC" type="SelectAny">
+          <plugins order="Explicit">
+            <plugin name="Broken Steel patch">
+              <files><file source="Options\\bs.esp" /></files>
+              <typeDescriptor><dependencyType><defaultType name="NotUsable"/>
+                <patterns><pattern><dependencies><fileDependency file="BrokenSteel.esm" state="Active"/></dependencies><type name="Recommended"/></pattern></patterns>
+              </dependencyType></typeDescriptor>
+            </plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+    <installStep name="Dark extras">
+      <visible><flagDependency flag="look" value="dark"/></visible>
+      <optionalFileGroups order="Explicit">
+        <group name="Extras" type="SelectAll">
+          <plugins order="Explicit">
+            <plugin name="Extra"><files><file source="Options\\extra.txt" destination="docs\\extra.txt" /></files>
+              <typeDescriptor><type name="Required"/></typeDescriptor></plugin>
+          </plugins>
+        </group>
+      </optionalFileGroups>
+    </installStep>
+  </installSteps>
+  <conditionalFileInstalls><patterns>
+    <pattern><dependencies operator="And"><flagDependency flag="look" value="dark"/></dependencies>
+      <files><file source="Options\\dark_textures.dds" destination="textures\\dark.dds" priority="5"/></files></pattern>
+  </patterns></conditionalFileInstalls>
+</config>
+"""
+
+
+def write_fomod(root: Path) -> None:
+    (root / "fomod").mkdir(parents=True)
+    (root / "fomod/ModuleConfig.xml").write_bytes(FOMOD_XML.encode("utf-16"))
+    (root / "Core/meshes").mkdir(parents=True)
+    (root / "Core/meshes/core.nif").write_bytes(b"core")
+    (root / "options/bright").mkdir(parents=True)
+    (root / "options/bright/look.esp").write_bytes(plugin_bytes(["Fallout3.esm"]))
+    (root / "options/dark").mkdir(parents=True)
+    (root / "options/dark/look.esp").write_bytes(plugin_bytes(["Fallout3.esm"], author="dark"))
+    (root / "options/bs.esp").write_bytes(plugin_bytes(["Fallout3.esm", "BrokenSteel.esm"]))
+    (root / "options/extra.txt").write_text("extra")
+    (root / "options/dark_textures.dds").write_bytes(b"dds")
+
+
+class FomodTest(unittest.TestCase):
+    def test_parse_and_plan(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t) / "Wrapper"
+            write_fomod(root)
+            found = fomod.find_root(Path(t))
+            self.assertEqual(found, root)
+            inst = fomod.load(found)
+            self.assertEqual(inst.name, "Test Mod")
+            self.assertEqual(len(inst.steps), 2)
+            no_bs = lambda name: "Missing"
+            with_bs = lambda name: "Active" if name.lower() == "brokensteel.esm" else "Missing"
+            look, dlc = inst.steps[0].groups
+            self.assertEqual(fomod.default_choice(look, {}, no_bs), [1], "Recommended Dark is the default")
+            self.assertEqual(fomod.option_type(dlc.options[0], {}, no_bs), "NotUsable")
+            self.assertEqual(fomod.option_type(dlc.options[0], {}, with_bs), "Recommended")
+
+            choices = fomod.default_choices(inst, with_bs)
+            self.assertEqual(fomod.visible_steps(inst, choices, with_bs), [0, 1])
+            dests = [d for _, d in fomod.files_to_copy(inst, fomod.plan(inst, choices, with_bs))]
+            self.assertIn("meshes/core.nif", dests)
+            self.assertIn("look.esp", dests)
+            self.assertIn("Options/bs.esp", dests, "a file with no destination goes where its source path says")
+            self.assertIn("docs/extra.txt", dests)
+            self.assertEqual(dests[-1], "textures/dark.dds", "the higher priority install comes last")
+
+            # Picking Bright hides the second step and drops the conditional file
+            choices[(0, 0)] = [0]
+            self.assertEqual(fomod.visible_steps(inst, choices, no_bs), [0])
+            pairs = fomod.files_to_copy(inst, fomod.plan(inst, choices, no_bs))
+            dests = [d for _, d in pairs]
+            self.assertNotIn("docs/extra.txt", dests)
+            self.assertNotIn("textures/dark.dds", dests)
+            look_src = [s for s, d in pairs if d == "look.esp"][0]
+            self.assertIn("bright", str(look_src).lower())
+            self.assertEqual(fomod.validate(look, []), "Pick exactly one in Look")
+
+
+class SetupTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        os.environ["XDG_DATA_HOME"] = str(self.root / "xdg")
+        self.game_dir, self.steam = make_game(self.root)
+        self.inst = Install(self.game_dir, "steam", steam_root=self.steam, steam_app=22370)
+        self.session = Session.open(FALLOUT3, self.inst, Settings())
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_finder_and_prefix(self):
+        import flm_manager.finder as f
+        old = f.STEAM_NATIVE
+        f.STEAM_NATIVE = (self.steam,)
+        try:
+            found = _steam(FALLOUT3)
+        finally:
+            f.STEAM_NATIVE = old
+        self.assertEqual([i.game for i in found], [self.game_dir])
+        folders = prefix.folders(found[0], FALLOUT3)
+        self.assertEqual(folders.user.name, "steamuser")
+        self.assertTrue(str(folders.my_games).endswith("Documents/My Games/Fallout3"))
+        self.assertTrue(str(folders.plugins_txt).endswith("AppData/Local/Fallout3/plugins.txt"))
+
+    def test_ini_fixes(self):
+        s = self.session
+        log = []
+        ini_fixes.apply(s.game_dir, s.folders.my_games, FALLOUT3, ("archive_invalidation", "facegen", "multicore"), log.append)
+        ini = BethesdaIni(s.folders.my_games / "Fallout.ini")
+        self.assertEqual(ini.get("General", "sLanguage"), "ENGLISH", "made from Fallout_default.ini")
+        self.assertEqual(ini.get("Archive", "bInvalidateOlderFiles"), "1")
+        self.assertEqual(ini.get("General", "iNumHWThreads"), "2")
+        self.assertTrue(ini.get("Archive", "SArchiveList").startswith(ini_fixes.INVALIDATION_BSA + ", Fallout - Textures.bsa"))
+        self.assertTrue((s.game_dir / "Data" / ini_fixes.INVALIDATION_BSA).is_file())
+        st = ini_fixes.status(s.folders.my_games, FALLOUT3, ("archive_invalidation", "facegen", "multicore"))
+        self.assertTrue(all(st.values()))
+        # Running again changes nothing and does not add the archive twice
+        ini_fixes.apply(s.game_dir, s.folders.my_games, FALLOUT3, ("archive_invalidation",), log.append)
+        self.assertEqual(BethesdaIni(s.folders.my_games / "Fallout.ini").get("Archive", "SArchiveList").count(ini_fixes.INVALIDATION_BSA), 1)
+        ini_fixes.undo(s.game_dir, s.folders.my_games, FALLOUT3, log.append)
+        self.assertIsNone(BethesdaIni(s.folders.my_games / "Fallout.ini").get("Archive", "bInvalidateOlderFiles"))
+
+    def test_mods_deploy_and_purge(self):
+        s = self.session
+        lib = s.library
+        src = self.root / "src"
+        (src / "a/textures/ARMOR").mkdir(parents=True)
+        (src / "a/textures/ARMOR/Vanilla.DDS").write_bytes(b"from mod a")
+        (src / "a/fose/plugins").mkdir(parents=True)
+        (src / "a/fose/plugins/a.ini").write_text("x=1")
+        (src / "b").mkdir()
+        (src / "b/b.esp").write_bytes(plugin_bytes(["Fallout3.esm"]))
+        (src / "b/root.dll").write_bytes(b"dll")
+        lib.add_folder("Mod A", [(src / "a/textures/ARMOR/Vanilla.DDS", "textures/ARMOR/Vanilla.DDS"), (src / "a/fose/plugins/a.ini", "fose/plugins/a.ini")])
+        lib.add_folder("Mod B", [(src / "b/b.esp", "b.esp"), (src / "b/root.dll", "Root/root.dll")])
+
+        res = s.deploy(lambda m: None)
+        data = self.game_dir / "Data"
+        self.assertEqual((data / "Textures/Armor/vanilla.dds").read_bytes(), b"from mod a", "merged into the existing folders, case ignored")
+        self.assertFalse((data / "textures").exists(), "no second folder in another case")
+        self.assertEqual((lib.backup / "Data/Textures/Armor/vanilla.dds").read_bytes(), b"vanilla")
+        self.assertTrue((self.game_dir / "root.dll").is_file())
+        self.assertEqual(res.plugins_added, ["b.esp"])
+        active = plugins.read_active(s.folders.plugins_txt)
+        self.assertEqual(active, ["Fallout3.esm", "Anchorage.esm", "b.esp"])
+
+        # An edit to a deployed ini survives a redeploy
+        ini = data / "fose/plugins/a.ini"
+        ini.unlink()
+        ini.write_text("x=2")
+        later = time.time() + 5
+        os.utime(ini, (later, later))
+        s.deploy(lambda m: None)
+        self.assertEqual((data / "fose/plugins/a.ini").read_text(), "x=2")
+
+        # Disabling A puts the game's own texture back and removes A's folders
+        lib.set_enabled(lib.mods[0].id, False)
+        s.deploy(lambda m: None)
+        self.assertEqual((data / "Textures/Armor/vanilla.dds").read_bytes(), b"vanilla")
+        self.assertFalse((data / "fose").exists())
+
+        s.purge(lambda m: None)
+        self.assertFalse((data / "b.esp").exists())
+        self.assertFalse((self.game_dir / "root.dll").exists())
+        self.assertEqual(plugins.read_active(s.folders.plugins_txt), ["Fallout3.esm", "Anchorage.esm"])
+        self.assertEqual(sorted(p.name for p in data.iterdir()), ["Anchorage.esm", "Fallout3.esm", "Textures"])
+
+    def test_conflict_priority(self):
+        lib = self.session.library
+        f1 = self.root / "one.txt"
+        f2 = self.root / "two.txt"
+        f1.write_text("one")
+        f2.write_text("two")
+        lib.add_folder("First", [(f1, "menus/x.xml")])
+        lib.add_folder("Second", [(f2, "Menus/X.xml")])
+        self.session.deploy(lambda m: None)
+        cmap = deploy.CaseMap(self.game_dir)
+        self.assertEqual(cmap.real("Data/menus/x.xml").read_text(), "two", "the lower mod in the list wins")
+        c = deploy.conflicts(lib)
+        self.assertEqual(c["Second"]["wins"], ["data/menus/x.xml"])
+        lib.move("Second", -1)
+        self.session.deploy(lambda m: None)
+        self.assertEqual(deploy.CaseMap(self.game_dir).real("Data/menus/x.xml").read_text(), "one")
+
+    def test_install_archives(self):
+        s = self.session
+        # A plain zip in a wrapper folder with a Data folder and a loader beside it
+        z = self.root / "Plain Mod.zip"
+        with zipfile.ZipFile(z, "w") as zf:
+            zf.writestr("Plain Mod v1\\Data\\plain.esp", plugin_bytes(["Fallout3.esm"]))
+            zf.writestr("Plain Mod v1\\Data\\Readme.txt", "docs")
+            zf.writestr("Plain Mod v1\\loader.dll", "dll")
+            zf.writestr("Plain Mod v1\\readme.txt", "docs")
+        mod_id = install_archive(s, z, None, True, log=lambda m: None)
+        staged = sorted(p.relative_to(s.library.mods_dir / mod_id).as_posix() for p in (s.library.mods_dir / mod_id).rglob("*") if p.is_file())
+        self.assertEqual(staged, ["Root/loader.dll", "plain.esp"])
+        # A FOMOD zip installs with the defaults
+        fz = self.root / "Fomod Mod.zip"
+        with tempfile.TemporaryDirectory() as t:
+            write_fomod(Path(t) / "x")
+            with zipfile.ZipFile(fz, "w") as zf:
+                for p in (Path(t) / "x").rglob("*"):
+                    if p.is_file():
+                        zf.write(p, p.relative_to(Path(t) / "x").as_posix())
+        mod_id = install_archive(s, fz, None, True, log=lambda m: None)
+        self.assertEqual(s.library.get(mod_id).name, "Test Mod")
+        self.assertTrue((s.library.mods_dir / mod_id / "textures/dark.dds").is_file())
+        s.deploy(lambda m: None)
+        self.assertIn("look.esp", plugins.read_active(s.folders.plugins_txt))
+
+    def test_plugin_order_and_checks(self):
+        data = self.game_dir / "Data"
+        (data / "child.esp").write_bytes(plugin_bytes(["Fallout3.esm", "parent.esm"]))
+        (data / "parent.esm").write_bytes(plugin_bytes(["Fallout3.esm"], True))
+        (data / "lonely.esp").write_bytes(plugin_bytes(["Missing.esm"]))
+        found = plugins.scan(self.game_dir)
+        order = plugins.sort(plugins.current_order(found), FALLOUT3)
+        names = [p.name for p in order]
+        self.assertEqual(names[:2], ["Fallout3.esm", "Anchorage.esm"])
+        self.assertLess(names.index("parent.esm"), names.index("child.esp"))
+        plugins.apply_order(order)
+        self.assertEqual([p.name for p in plugins.current_order(plugins.scan(self.game_dir))], names)
+        probs = plugins.check(order, ["Fallout3.esm", "child.esp", "lonely.esp"])
+        texts = sorted(f"{p.plugin}: {p.text}" for p in probs)
+        self.assertEqual(texts, ["child.esp: needs parent.esm, which is not active", "lonely.esp: needs Missing.esm, which is not installed"])
+
+    def test_known_mod_notes(self):
+        data = self.game_dir / "Data"
+        (data / "Fellout-Full.esp").write_bytes(plugin_bytes(["FalloutNV.esm", "Fallout3.esm", "TaleOfTwoWastelands.esm"]))
+        (data / "BrokenSteel.esm").write_bytes(plugin_bytes(["Fallout3.esm"], True))
+        found = plugins.scan(self.game_dir)
+        notes = known_mods.check(self.game_dir, found, ["Fallout3.esm", "BrokenSteel.esm", "Fellout-Full.esp"])
+        self.assertTrue(any("New Vegas" in n for n in notes))
+        self.assertTrue(any("Fellout-BrokenSteel.esp" in n for n in notes))
+
+
+class SmallTests(unittest.TestCase):
+    def test_nxm(self):
+        link = nexus.parse("nxm://fallout3/mods/19122/files/1000123?key=abc&expires=1700000000&user_id=42")
+        self.assertEqual((link.game, link.mod_id, link.file_id, link.key, link.expires), ("fallout3", 19122, 1000123, "abc", "1700000000"))
+        with self.assertRaises(nexus.NexusError):
+            nexus.parse("https://example.com")
+
+    def test_pe_info(self):
+        head = bytearray(0x200)
+        head[0:2] = b"MZ"
+        struct.pack_into("<I", head, 0x3C, 0x80)
+        head[0x80:0x84] = b"PE\x00\x00"
+        struct.pack_into("<H", head, 0x80 + 22, 0x0102 | pe_info.LARGE_ADDRESS_AWARE)
+        info = pe_info.FIXED_FILE_INFO_SIGNATURE + struct.pack("<III", 0x10000, (1 << 16) | 7, (0 << 16) | 3)
+        head[0x100:0x100 + len(info)] = info
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "Fallout3.exe"
+            p.write_bytes(bytes(head))
+            got = pe_info.read(p)
+        self.assertEqual(got.version, "1.7.0.3")
+        self.assertTrue(got.large_address_aware)
+
+    def test_plain_root_detection(self):
+        with tempfile.TemporaryDirectory() as t:
+            root = Path(t)
+            (root / "wrap/textures").mkdir(parents=True)
+            (root / "wrap/textures/x.dds").write_bytes(b"x")
+            (root / "wrap/readme.txt").write_text("r")
+            self.assertEqual([d for _, d in plan_plain(root)], ["textures/x.dds"])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)
