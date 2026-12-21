@@ -14,6 +14,7 @@ import sys
 import zipfile
 from pathlib import Path
 
+from flm_manager.appimage_env import clean_environment
 from flm_manager.games import resource
 
 EXTENSIONS = (".zip", ".7z", ".rar", ".fomod")
@@ -81,7 +82,7 @@ def extract(path: Path, dest: Path) -> None:
         cmd = [*tool, str(path), "-C", str(dest)]
     else:
         cmd = [*tool, str(path), str(dest) + os.sep]
-    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=clean_environment())
     if result.returncode != 0:
         raise ArchiveError(f"{Path(tool[0]).name} could not unpack {path.name}:\n{result.stdout.strip()[-800:]}")
     # 7-Zip and bsdtar both refuse paths outside dest; check anyway

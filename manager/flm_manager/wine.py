@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from flm_manager import prefix as prefix_mod
+from flm_manager.appimage_env import clean_environment
 from flm_manager.finder import Install
 from flm_manager.games import Game
 
@@ -49,7 +50,7 @@ def _proton_scripts(steam_root: Path) -> list[Path]:
 def runners(inst: Install, game: Game, scratch: Path) -> list[Runner]:
     """Every way this system could run a Windows program for this install, best first."""
     out: list[Runner] = []
-    base_env = dict(os.environ)
+    base_env = clean_environment()
 
     if inst.store in ("steam", "steam-flatpak") and inst.steam_app:
         if shutil.which("protontricks-launch"):

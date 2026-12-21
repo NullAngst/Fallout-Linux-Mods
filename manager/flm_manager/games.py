@@ -68,6 +68,14 @@ def find_ci(folder: Path, name: str) -> Path | None:
     return None
 
 
+def exists_ci(root: Path, rel: str) -> bool:
+    """Whether root/rel exists, rel written with forward slashes in any case."""
+    here: Path | None = root
+    for part in rel.split("/"):
+        here = find_ci(here, part) if here else None
+    return here is not None
+
+
 FALLOUT3 = Game(
     key="fo3",
     title="Fallout 3",

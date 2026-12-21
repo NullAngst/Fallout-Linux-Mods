@@ -24,6 +24,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 from flm_manager import downloads, sources
+from flm_manager.appimage_env import clean_environment
 from flm_manager.version import __version__
 
 DESKTOP_FILE = "flm-manager-nxm.desktop"
@@ -120,8 +121,8 @@ def register_handler() -> str:
     )
     done = [f"wrote {apps / DESKTOP_FILE}"]
     if shutil.which("xdg-mime"):
-        subprocess.run(["xdg-mime", "default", DESKTOP_FILE, "x-scheme-handler/nxm"], check=False)
+        subprocess.run(["xdg-mime", "default", DESKTOP_FILE, "x-scheme-handler/nxm"], check=False, env=clean_environment())
         done.append("set it as the nxm handler with xdg-mime")
     if shutil.which("update-desktop-database"):
-        subprocess.run(["update-desktop-database", str(apps)], check=False, stderr=subprocess.DEVNULL)
+        subprocess.run(["update-desktop-database", str(apps)], check=False, stderr=subprocess.DEVNULL, env=clean_environment())
     return "; ".join(done)

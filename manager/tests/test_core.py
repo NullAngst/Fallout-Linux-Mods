@@ -5,7 +5,6 @@ No game, Wine or network needed. Run: python3 manager/tests/test_core.py
 
 from __future__ import annotations
 
-import json
 import os
 import struct
 import sys
@@ -21,7 +20,7 @@ from flm_manager import bsa, deploy, fomod, ini_fixes, known_mods, nexus, pe_inf
 from flm_manager.bethesda_ini import BethesdaIni  # noqa: E402
 from flm_manager.finder import Install, _steam  # noqa: E402
 from flm_manager.games import FALLOUT3  # noqa: E402
-from flm_manager.library import Library, plan_plain  # noqa: E402
+from flm_manager.library import plan_plain  # noqa: E402
 from flm_manager.mod_install import install_archive  # noqa: E402
 from flm_manager.session import Session  # noqa: E402
 from flm_manager.settings import Settings  # noqa: E402

@@ -26,25 +26,34 @@ def file_state(s: Session):
     return state
 
 
-def install_archive(s: Session, archive: Path, name: str | None, enabled: bool, log=print, choose=None) -> str:
-    """Stages an archive as a mod. choose(installer, file_state) returns FOMOD choices, or None to cancel."""
-    with tempfile.TemporaryDirectory(prefix="flm-unpack-") as tmp:
-        folder, installer = unpack(archive, Path(tmp))
-        if installer:
-            state = file_state(s)
-            choices = choose(installer, state) if choose else fomod.default_choices(installer, state)
-            if choices is None:
-                raise RuntimeError("Install cancelled")
-            items = fomod.plan(installer, choices, state)
-            files = fomod.files_to_copy(installer, items)
-            title = name or installer.info.get("name") or installer.name or archive.stem
-            stored = {f"{k[0]},{k[1]}": v for k, v in choices.items()}
-        else:
-            files = plan_plain(folder)
-            title = name or archive.stem
-            stored = {}
-        if not files:
-            raise RuntimeError(f"{archive.name} holds nothing to install")
-        mod = s.library.add_folder(title, files, source=archive.name, enabled=enabled, choices=stored)
+def stage(s: Session, archive: Path, folder: Path, installer: fomod.Installer | None, choices: fomod.Choices | None,
+          name: str | None, enabled: bool, log=print) -> str:
+    """Stages an unpacked archive as a mod. choices is ignored without a FOMOD installer."""
+    if installer:
+        state = file_state(s)
+        if choices is None:
+            choices = fomod.default_choices(installer, state)
+        files = fomod.files_to_copy(installer, fomod.plan(installer, choices, state))
+        title = name or installer.info.get("name") or installer.name or archive.stem
+        stored = {f"{k[0]},{k[1]}": v for k, v in choices.items()}
+    else:
+        files = plan_plain(folder)
+        title = name or archive.stem
+        stored = {}
+    if not files:
+        raise RuntimeError(f"{archive.name} holds nothing to install")
+    mod = s.library.add_folder(title, files, source=archive.name, enabled=enabled, choices=stored)
     log(f"Installed {mod.name} ({len(files)} files){' with its FOMOD installer' if installer else ''}")
     return mod.id
+
+
+def install_archive(s: Session, archive: Path, name: str | None, enabled: bool, log=print, choose=None) -> str:
+    """Unpacks and stages an archive. choose(installer, file_state) returns FOMOD choices, or None to cancel."""
+    with tempfile.TemporaryDirectory(prefix="flm-unpack-") as tmp:
+        folder, installer = unpack(archive, Path(tmp))
+        choices = None
+        if installer and choose:
+            choices = choose(installer, file_state(s))
+            if choices is None:
+                raise RuntimeError("Install cancelled")
+        return stage(s, archive, folder, installer, choices, name, enabled, log)

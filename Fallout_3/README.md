@@ -1,0 +1,76 @@
+# Fallout 3
+
+A patched, stable base for Fallout 3 on Linux, set up in one go by FLM-Manager, plus fo3_linux, our own FOSE plugin against stutter and hangs.
+
+The idea is a framework: a store copy of the game brought up to the state mod authors expect (1.7.0.3, 4GB aware, FOSE, archive invalidation), with the old helper programs from 2009 to 2011 replaced by current tools and our own code. Other mods go on top through the Mods page.
+
+## Install
+
+1. Start the game once from Steam or GOG and quit at the main menu, so it writes its ini files.
+2. Run FLM-Manager and let it find the game.
+3. Download the Fallout Anniversary Patcher from Nexus (the Setup page links it) and pick the archive.
+4. Press Go.
+
+[SETUP_GAME.md](SETUP_GAME.md) goes through it in detail for Steam, Steam Flatpak and GOG, and covers the command line too.
+
+## What the base setup does
+
+| Step | What it is | Replaces |
+|---|---|---|
+| Game ini fixes | Ours. `bInvalidateOlderFiles=1` and a blank `SInvalidationFile`, with a tiny archive first in `SArchiveList`, so loose mod files win; `bLoadFaceGenHeadEGTFiles=1` so mod NPCs get the right faces; `bUseThreadedAI=1` and `iNumHWThreads=2`, the fix for crashing at start on CPUs with many cores. Your original ini is kept as `Fallout.ini.flm-backup` | ArchiveInvalidation Invalidated |
+| Fallout Anniversary Patcher | lStewieAl's patcher, run under whatever runs your game. The Steam, GOG and Epic builds are 1.7.0.4, which FOSE does not support; the patcher takes the exe back to 1.7.0.3, makes it 4GB aware, fixes the mod limit, removes what is left of Games for Windows LIVE, and makes Fallout3.exe load FOSE by itself | Games for Windows LIVE Disabler |
+| FOSE 1.3 beta 2 | The script extender, downloaded from fose.silverlock.org at install time, as its authors ask | |
+| fo3_linux | Ours, see below | Fallout Stutter Remover |
+| Decompress archives | Ours. Rewrites the game's own `.bsa` files with every file stored uncompressed, keeping their order, names and flags, so streaming in new areas is a plain read instead of inflating on the fly. The originals are kept in the library unless you turn that off | FO3 BSA Decompressor |
+| Frame cap | Writes `d3d9.maxFrameRate = 60` to `dxvk.conf` in the game folder, using DXVK's own limiter. The engine's physics misbehave above 60 FPS | Stutter Remover's frame limiter |
+| ESM Patcher | Optional. hairylegs222's patcher for the game's own `.esm` files, needed by the Updated Unofficial Fallout 3 Patch, run the same way as the Anniversary Patcher | |
+
+Games for Windows LIVE Disabler is gone because current store builds no longer use LIVE (Bethesda removed it from the Steam build in update 1.7.0.4 in 2021; GOG never had it) and the Anniversary Patcher removes the rest. Its DLC mover is not needed either: the DLC already sits in Data.
+
+## fo3_linux
+
+A FOSE plugin, written from scratch in C++20 and built with MinGW on Linux. It takes the parts of Fallout Stutter Remover that still help and leaves out the parts known to crash current systems.
+
+- **Tick fix.** The game measures frame time with `GetTickCount`, which moves in steps of about 15.6 ms, on Windows and on current Wine alike. At 60 FPS that makes every few frames measure 31 ms instead of 16, a steady micro stutter. fo3_linux answers the game's `GetTickCount` in single milliseconds from the high resolution counter, and sets the system timer to 1 ms so the game's sleeps wake on time. It finds the import by reading the exe's own tables, so it needs no game addresses. If lStewieAl's Tweaks has its tick fix on, or Stutter Remover or another tick fix plugin is installed, fo3_linux leaves the tick to them.
+- **Bigger lookup tables.** The game sizes many of its hashtables for a far smaller game than it ships and never grows them. fo3_linux gives the tables Stutter Remover tuned more buckets. Every address is checked first and nothing is written if it holds something else; all the sizes that belong to one table change together or not at all; and live tables get their new bucket array from the game's own heap. Only on 1.7.0.3.
+- **Fast exit.** Quitting to the desktop saves the game's ini the way the game would, then ends the process instead of running the game's own teardown, where Fallout 3 often hangs or crashes on the way out. It listens to FOSE's own exit messages.
+- **Renderer lock (experimental, off).** Stutter Remover found most of its gain on Fallout 3 from skipping one lock in the renderer. That is also the part reported to crash some Windows 10 systems, and it is untested under Wine, so it is off unless you turn it on.
+
+What it does not do, and why: no frame limiter (DXVK's is better and is set up by the frame cap step), no heap replacement (Stutter Remover's never worked on Fallout 3; lStewieAl's Tweaks raises the heap if you want that), no general lock tuning (the part that crashes).
+
+The log is `fo3_linux.log` in the game folder. The last run's log is kept as `fo3_linux.previous.log`.
+
+### Settings
+
+`Data/fose/plugins/fo3_linux.ini`, or the fo3_linux box on FLM-Manager's Settings page. Changes take effect the next time the game starts.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `[TickFix] Enabled` | 1 | The tick fix |
+| `[TickFix] TimerResolutionMs` | 1 | System timer resolution to ask for, 0 to 5 (0 leaves it alone) |
+| `[Hashtables] Enabled` | 1 | Bigger lookup tables |
+| `[Exit] FastExit` | 1 | Fast exit |
+| `[Experimental] SuppressRendererLock` | 0 | Skip the renderer lock |
+| `[Log] Debug` | 0 | More detail in the log |
+
+## The mod manager
+
+The Mods page installs archives (zip, 7z, rar), runs FOMOD installers with their pictures and options, and keeps every mod in its own folder in a library outside the game. Deploy links the enabled ones into the game (copies them when the library sits on another drive), lower in the list winning conflicts, and backs up any game file a mod replaces. Purge puts the game folder back exactly as it was. Edits you make to a mod's ini in the game folder are kept on the next deploy.
+
+Paths are matched without regard to case, so a mod's `Textures/` lands in the game's `textures/` instead of making a second folder Wine would never see.
+
+The Plugins page sets the active plugins and the load order. Fallout 3 takes the order from the files' dates, masters first, so Save sets the dates and writes `plugins.txt`. It flags a plugin whose masters are missing, inactive or load after it, which otherwise crashes the game at the menu with no message, and it knows a few mods by name (the New Vegas build of Fellout, which crashes Fallout 3; Fellout's Broken Steel add-on, which Fellout says is required with Broken Steel; leftover Stutter Remover and ArchiveInvalidation Invalidated files).
+
+Mod Manager Download on Nexus works once you add your API key and press "Handle Mod Manager Download links" on the Settings page. Free accounts work: the key and expiry in the link are what let a mod manager download without Premium.
+
+## Troubleshooting
+
+- **The Anniversary Patcher says invalid executable.** The exe is not the current store build. Verify the game files in Steam (Properties, Installed Files) or GOG, then run the step again.
+- **The patcher step says nothing can run Windows programs.** Install protontricks (`flatpak install flathub com.github.Matoking.protontricks` works for both Steam builds), or Wine, then try again.
+- **FOSE is installed but the game does not load it.** FOSE only works on 1.7.0.3. Check the Setup page says the exe is 1.7.0.3 and 4GB aware; if not, run the Anniversary Patcher step. Start the game with Fallout3.exe as usual: after the patcher it loads FOSE by itself.
+- **The game crashes at the main menu after adding mods.** Look at the Plugins page: a red line there is a missing or late master, the usual cause.
+- **Textures from a mod do not show.** Run the game ini fixes step; archive invalidation is what lets loose files win.
+- **fo3_linux.log says the fixes at fixed addresses stay off.** The game is not 1.7.0.3. The tick fix and fast exit still work; run the Anniversary Patcher for the rest.
+- **It did not find my game.** Use Browse and pick the folder holding `Fallout3.exe` and `Data`.
+
+When none of that helps, [open an issue](https://github.com/NullAngst/Fallout-Linux-Mods/issues) with the FLM-Manager output and `fo3_linux.log`.

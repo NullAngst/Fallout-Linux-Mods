@@ -1,0 +1,35 @@
+# Maintenance
+
+A checklist for every couple of months, so the tools keep working as FOSE, the patchers, Proton, Wine and Nexus move on. It takes about an evening with Fallout 3 installed.
+
+## Prerequisites
+
+- The repo cloned, and the build tools from the README's Building section.
+- Fallout 3 installed through Steam, set up with FLM-Manager once (Fallout_3/SETUP_GAME.md).
+- `shellcheck` and `pyflakes` installed (`pip install pyflakes`).
+
+## Checklist
+
+1. Pull the latest main and build: `cmake -B build -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-i686.cmake && cmake --build build`.
+2. Run `bash tools/check_exports.sh build`. It fails if the plugin lost an export or picked up an import Wine handles badly.
+3. Run the tests, the same ones the check job runs:
+   `g++ -std=c++20 -O2 -Wall -Wextra -I Fallout_3/src Fallout_3/tests/tick_math_test.cpp -o tick_math_test && ./tick_math_test`,
+   then `g++ -std=c++20 -O2 -Wall -Wextra -I Fallout_3/src Fallout_3/tests/addresses_test.cpp Fallout_3/src/addresses.cpp -o addresses_test && ./addresses_test`,
+   then `python3 manager/tests/test_core.py`.
+4. Run `find . -name '*.sh' -not -path './build/*' -exec shellcheck {} +` and `python3 -m pyflakes manager`, and fix anything they flag.
+5. FOSE: check `FOSE_URL` in `manager/flm_manager/sources.py` still downloads (`curl -fIL` it) and that fose.silverlock.org has no newer beta. A newer FOSE that supports 1.7.0.4 directly would make the Anniversary Patcher step optional: change its default in `components.py` and say so in the READMEs.
+6. Anniversary Patcher: read its Nexus page (`sources.FO3_ANNIVERSARY_PATCHER`) for a new version. If Steam, GOG or Epic shipped a new exe, the patcher may need an update first; the Setup page shows the exe version it sees.
+7. Nexus ids: open every page in `sources.py` and `recommended.py` and check it is still the mod named. For the two linked by search (Command Extender, ButcherPete), if the id is now certain, move it to `sources.py`.
+8. Nexus API: run `flm-manager --cli nxm` with a fresh Mod Manager Download link (or use the button in the window) and confirm the download starts. Changes to the download link endpoint show up here first.
+9. lStewieAl's Tweaks: check its ini still names the tick fix `bTickFix`, which `Fallout_3/src/coexist.cpp` looks for. If it moved or renamed it, update the scan.
+10. Proton and protontricks: check `protontricks-launch --appid 22370` still runs a program, and that Proton still ships its `proton` script at the top of each version folder, which `wine.py` falls back to.
+11. Heroic: check `GamesConfig/<app>.json` still holds `winePrefix` and `wineVersion` with `bin` and `type`, which `prefix.py` and `wine.py` read. Lutris: check games are still `.yml` files with `exe:` and `prefix:`.
+12. Run FLM-Manager on the Steam install, press Check again, play ten minutes, quit to the desktop, and read `fo3_linux.log`: the tick fix on (or left to Stewie's), 7 of 7 code sizes and 4 of 4 live tables, and "Fast exit: ending the process" at the end.
+13. Install one FOMOD mod and one plain mod, deploy, purge, and check the game folder is as it was.
+14. The AppImage: the build workflow builds it on ubuntu-22.04 so it runs on older systems too. If GitHub retires that image, move to the oldest one left and note it here. Start the newest test build on a current distro and an older one.
+
+## Files to keep in step
+
+- `manager/flm_manager/games.py` names the plugin's build path and ini; `CMakeLists.txt` and `Fallout_3/CMakeLists.txt` decide where it is built. Change both together.
+- `manager/flm_manager/known_mods.json` holds the mod notes; `Fallout_3/README.md` lists what it knows about.
+- `tools/package.sh` and the workflow's release step name the release files; the root README lists them.
