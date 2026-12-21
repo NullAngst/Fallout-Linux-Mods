@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import re
+import shlex
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -120,6 +121,17 @@ NOISE = re.compile(
     r"|\s*System information|\s*(Wine build|Platform|Version|Host system|Host version):|\s*[0-9a-f]{8}(\s|$))",
     re.I)
 FLATPAK_FIX = re.compile(r"flatpak override --user --filesystem=\S+ \S+")
+# protontricks-launch printing this means the program's own path is outside
+# what the Flatpak sandbox can see
+CANT_SEE = "Could not translate the specified Unix filename"
+
+
+def _library_root(path: Path) -> Path:
+    """The Steam library holding path (the folder above steamapps), else path's folder."""
+    for parent in path.parents:
+        if parent.name.lower() == "steamapps":
+            return parent.parent
+    return path.parent
 
 
 def flatpak_installed(app: str) -> bool:
@@ -148,7 +160,7 @@ def run(inst: Install, game: Game, exe: Path, scratch: Path, log, args: list[str
             cmd = [*r.argv, str(exe), *(args or [])]
             log(f"Running {exe.name} with {r.name}")
             if sink:
-                sink.write(f"\n===== {exe.name} with {r.name}: {' '.join(cmd)}\n")
+                sink.write(f"\n===== {exe.name} with {r.name}: {shlex.join(cmd)}\n")
             try:
                 proc = subprocess.Popen(cmd, cwd=str(exe.parent), env=r.env, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
@@ -161,7 +173,10 @@ def run(inst: Install, game: Game, exe: Path, scratch: Path, log, args: list[str
                 line = line.rstrip()
                 if sink:
                     sink.write(line + "\n")
-                for fix in FLATPAK_FIX.findall(line):
+                found = FLATPAK_FIX.findall(line)
+                if CANT_SEE in line and "Flatpak" in r.name:
+                    found.append(f"flatpak override --user --filesystem={shlex.quote(str(_library_root(exe)))} {PROTONTRICKS_FLATPAK}")
+                for fix in found:
                     if fix not in fixes:
                         fixes.append(fix)
                 if not line.strip():

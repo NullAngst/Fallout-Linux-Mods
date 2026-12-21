@@ -425,6 +425,40 @@ class SetupTest(unittest.TestCase):
         s.settings.mod_folders["fo3"] = str(self.root)
         self.assertEqual(components.by_key("fose").find_archive(s), fose)
 
+    def test_esm_patcher_staged_in_game_and_checked(self):
+        s = self.session
+        pkg = self.root / "Unofficial Fallout 3 ESM Patcher-25717-1-8-1"
+        pkg.mkdir()
+        (pkg / "Unofficial Fallout 3 ESM Patcher.exe").write_bytes(b"MZ")
+        esm = self.game_dir / "Data/Fallout3.esm"
+        original = esm.read_bytes()
+        seen = []
+        fail = wine.Runner("protontricks (Flatpak)", ["sh", "-c",
+                           "echo 'Could not translate the specified Unix filename to a DOS filename.'; exit 1", "sh"], dict(os.environ))
+        work = wine.Runner("Proton", ["sh", "-c", f"pwd >> '{self.root}/cwd'; printf patched >> '{esm}'", "sh"], dict(os.environ))
+        old = wine.runners
+        wine.runners = lambda *a: [fail, work]
+        try:
+            components.by_key("esm_patcher").apply(s, seen.append, pkg)
+        finally:
+            wine.runners = old
+        self.assertTrue((self.root / "cwd").read_text().strip().startswith(str(self.game_dir / components.TOOLS_FOLDER)),
+                        "run from inside the game folder, where Flatpak protontricks can see it")
+        self.assertFalse((self.game_dir / components.TOOLS_FOLDER).exists(), "staged copy removed")
+        self.assertEqual((s.library.dir / "esm_originals/Fallout3.esm").read_bytes(), original)
+        self.assertIn("Patched: Fallout3.esm", seen)
+        self.assertTrue(components.by_key("esm_patcher").status(s).done)
+        # When nothing changes the masters, the step fails instead of reporting done
+        (s.library.dir / components.ESM_STAMP).unlink()
+        wine.runners = lambda *a: [fail]
+        try:
+            with self.assertRaises(RuntimeError) as ctx:
+                components.by_key("esm_patcher").apply(s, lambda m: None, pkg)
+        finally:
+            wine.runners = old
+        self.assertIn("flatpak override --user --filesystem=", str(ctx.exception))
+        self.assertFalse(components.by_key("esm_patcher").status(s).done)
+
     def test_plugin_order_and_checks(self):
         data = self.game_dir / "Data"
         (data / "child.esp").write_bytes(plugin_bytes(["Fallout3.esm", "parent.esm"]))

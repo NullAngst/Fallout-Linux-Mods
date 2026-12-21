@@ -23,7 +23,7 @@ The idea is a framework: a store copy of the game brought up to the state mod au
 | fo3_linux | Ours, see below | Fallout Stutter Remover |
 | Decompress archives | Ours. Rewrites the game's own `.bsa` files with every file stored uncompressed, keeping their order, names and flags, so streaming in new areas is a plain read instead of inflating on the fly. A few files Bethesda's tool packed wrong are inflated the way the game reads them; one that cannot be is left compressed as it was. The originals are kept in the library unless you turn that off | FO3 BSA Decompressor |
 | Frame cap | Writes `d3d9.maxFrameRate = 60` to `dxvk.conf` in the game folder, using DXVK's own limiter. The engine's physics misbehave above 60 FPS | Stutter Remover's frame limiter |
-| ESM Patcher | Optional. hairylegs222's patcher for the game's own `.esm` files, needed by the Updated Unofficial Fallout 3 Patch, run the same way as the Anniversary Patcher | |
+| ESM Patcher | Optional. hairylegs222's patcher for the game's own `.esm` files, needed by the Updated Unofficial Fallout 3 Patch, run the same way as the Anniversary Patcher. The six masters are backed up to the library's `esm_originals` folder first, and the step only counts as done when they actually changed | |
 
 Games for Windows LIVE Disabler is gone because current store builds no longer use LIVE (Bethesda removed it from the Steam build in update 1.7.0.4 in 2021; GOG never had it) and the Anniversary Patcher removes the rest. Its DLC mover is not needed either: the DLC already sits in Data.
 
@@ -70,6 +70,7 @@ Mod Manager Download on Nexus works once you add your API key and press "Handle 
 - **The Anniversary Patcher says invalid executable.** The exe is not the current store build. Verify the game files in Steam (Properties, Installed Files) or GOG, then run the step again.
 - **The patcher step says nothing can run Windows programs.** Install protontricks (`flatpak install flathub com.github.Matoking.protontricks` works for both Steam builds), or Wine, then try again.
 - **The patcher step prints a `flatpak override` command.** Flatpak protontricks cannot see the Steam library the game is in. Run the command it printed (or give it that folder in Flatseal), then press Go again. If Proton is installed, FLM-Manager has already tried that next.
+- **The output says "Could not translate the specified Unix filename".** Flatpak protontricks could not see the program's folder. FLM-Manager now runs the patchers from inside the game folder, which protontricks can see once it can see the game; if this still shows, run the `flatpak override` command the step prints.
 - **A step failed and the output says little.** The full output of each patcher run, Wine's chatter included, is in the library's `logs/` folder (Open library on the Mods page).
 - **FOSE is installed but the game does not load it.** FOSE only works on 1.7.0.3. Check the Setup page says the exe is 1.7.0.3 and 4GB aware; if not, run the Anniversary Patcher step. Start the game with Fallout3.exe as usual: after the patcher it loads FOSE by itself.
 - **The game crashes at the main menu after adding mods.** Look at the Plugins page: a red line there is a missing or late master, the usual cause.

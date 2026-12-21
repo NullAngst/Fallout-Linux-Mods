@@ -20,6 +20,7 @@ replaced by fo3_linux (README.md says why).
 from __future__ import annotations
 
 import datetime
+import hashlib
 import shutil
 import tempfile
 from dataclasses import dataclass
@@ -309,23 +310,92 @@ def _frame_apply(s: Session, log: Log, _archive) -> None:
 
 
 # -- ESM patcher --
+#
+# hairylegs222's Unofficial Fallout 3 ESM Patcher is an installer that rewrites
+# the six vanilla masters in Data in place. Its page asks players to back them
+# up first, so we do, and we only call it done when a master actually changed.
+
+ESM_STAMP = "esm_patcher.done"
+TOOLS_FOLDER = "_flm-tools"
+
+
+def _esm_backup(s: Session) -> Path:
+    return s.library.dir / "esm_originals"
+
+
+def _masters(s: Session) -> dict[str, Path]:
+    data = find_ci(s.game_dir, "Data") or s.game_dir / "Data"
+    found = {}
+    for name in s.game.masters:
+        p = find_ci(data, name)
+        if p:
+            found[name] = p
+    return found
+
+
+def _fingerprint(paths: dict[str, Path]) -> dict[str, str]:
+    out = {}
+    for name, p in paths.items():
+        h = hashlib.sha1()
+        with open(p, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        out[name] = h.hexdigest()
+    return out
+
 
 def _esm_status(s: Session) -> Status:
-    stamp = s.library.dir / "esm_patcher.done"
+    stamp = s.library.dir / ESM_STAMP
     return Status(True, "Ran " + stamp.read_text().strip()) if stamp.is_file() else Status(None, "Not run by FLM-Manager")
+
+
+def _stage_in_game(s: Session, source: Path, name: str) -> Path:
+    """Copies a tool's folder into the game folder.
+
+    Flatpak protontricks has its own /tmp and sees only folders it was given,
+    so a tool unpacked in the host's /tmp is out of its reach ("Could not
+    translate the specified Unix filename"). The game folder is the one place
+    every runner can see, since that is where the tools do their work.
+    """
+    dest = s.game_dir / TOOLS_FOLDER / name
+    shutil.rmtree(dest, ignore_errors=True)
+    shutil.copytree(source, dest)
+    return dest
 
 
 def _esm_apply(s: Session, log: Log, archive: Path | None) -> None:
     if not archive:
         raise RuntimeError(f"Download the ESM Patcher from {sources.nexus_files_page(s.game.nexus_game, sources.FO3_ESM_PATCHER)} and pick the archive.")
+    masters = _masters(s)
+    if "Fallout3.esm" not in masters:
+        raise RuntimeError("Fallout3.esm is not in the game's Data folder")
+    backup = _esm_backup(s)
+    backup.mkdir(parents=True, exist_ok=True)
+    for name, p in masters.items():
+        if not (backup / name).is_file():
+            shutil.copy2(p, backup / name)
+    log(f"Backed up {len(masters)} master files to {backup}")
+    before = _fingerprint(masters)
+    changed: list[str] = []
+
+    def patched() -> bool:
+        changed[:] = [n for n, h in _fingerprint(masters).items() if h != before[n]]
+        return bool(changed)
+
     with tempfile.TemporaryDirectory(prefix="flm-esm-") as tmp:
-        exes = [p for p in _unpack(archive, Path(tmp)).rglob("*.exe")]
-        if not exes:
+        unpacked = _unpack(archive, Path(tmp))
+        if not any(unpacked.rglob("*.exe")):
             raise RuntimeError(f"{archive.name} has no installer exe")
-        log("The ESM Patcher opens its own window. Point it at the game folder if it asks.")
-        code = wine.run(s.install, s.game, exes[0], s.scratch_prefix, log, log_file=_log_file(s, "esm_patcher.log"))
-    if code == 0:
-        (s.library.dir / "esm_patcher.done").write_text(datetime.date.today().isoformat())
+        staged = _stage_in_game(s, unpacked, "esm_patcher")
+    try:
+        exe = sorted(staged.rglob("*.exe"))[0]
+        log("The ESM Patcher opens its own window. Both of its folders should be the game's Data folder: "
+            f"{find_ci(s.game_dir, 'Data') or s.game_dir / 'Data'}")
+        wine.run(s.install, s.game, exe, s.scratch_prefix, log, done=patched, log_file=_log_file(s, "esm_patcher.log"))
+    finally:
+        shutil.rmtree(s.game_dir / TOOLS_FOLDER, ignore_errors=True)
+    log("Patched: " + ", ".join(changed))
+    (s.library.dir / ESM_STAMP).write_text(f"{datetime.date.today().isoformat()} ({len(changed)} masters patched)")
 
 
 STATUS = {

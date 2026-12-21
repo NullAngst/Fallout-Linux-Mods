@@ -1,5 +1,16 @@
 # Changes
 
+2026.12.21 - ESM Patcher fixes
+
+* The ESM Patcher runs from a copy inside the game folder instead of /tmp. Flatpak protontricks has its own /tmp, so it could not find the installer and printed "Could not translate the specified Unix filename"
+* The step backs up the six master files to the library's esm_originals folder before running, as the patcher's page asks
+* The step only counts as done when a master file actually changed. Before, an exit code of 1 still ended with "Setup: done". It now tries the next way to run it, the same as the Anniversary Patcher, and fails with what was tried if none worked
+* When Flatpak protontricks cannot see the program's folder, the error gives the flatpak override command for the Steam library
+* The output names the Data folder to give the patcher's two folder boxes
+* A test for the staged run, the fall-through, the backup and the failure case
+
+Reasons for changes: reported. The ESM Patcher failed under Flatpak protontricks with a path error, and the setup still said done.
+
 2026.12.21 - Decompress fix for the vanilla archives
 
 * Decompressing no longer stops on files Bethesda's tool packed without the end of their zlib stream. They are inflated to their full size the way the game reads them, and listed in the output
