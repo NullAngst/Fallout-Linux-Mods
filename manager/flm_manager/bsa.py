@@ -15,6 +15,13 @@ which both games read. Layout, front to back:
 A file is compressed when archive flag 0x4 is set, unless bit 30 of its size
 is set, which flips that for the one file. Records stay in hash order, which
 the game relies on for lookups, so rewriting never re-sorts an archive.
+
+A few files in the vanilla archives were packed wrong by Bethesda's tool: the
+zlib stream stops before its end marker. The game inflates exactly the
+original size and never looks for the marker, so those files load fine. We
+do the same. A file that cannot give its full original size is kept
+compressed, byte for byte, with bit 30 flipping it back, so the game reads it
+exactly as it did before.
 """
 
 from __future__ import annotations
@@ -121,6 +128,11 @@ class Archive:
     def any_compressed(self) -> bool:
         return any(self.compressed(e) for _, e in self.entries())
 
+    def needs_decompress(self) -> bool:
+        """Compressed as a whole. Bethesda marks compression with the archive flag;
+        decompress clears it and leaves only damaged files compressed, one by one."""
+        return bool(self.flags & FLAG_COMPRESSED) and self.any_compressed()
+
 
 def read(path: Path) -> Archive:
     """The archive's table of contents. Data is read on demand by read_file."""
@@ -170,18 +182,36 @@ def _split_stored(archive: Archive, f: BinaryIO, e: Entry) -> tuple[bytes, bytes
     return prefix, blob, None
 
 
+@dataclass
+class Inflated:
+    data: bytes | None   # None when the full original size could not be had
+    complete_stream: bool
+
+
+def inflate(payload: bytes, original: int) -> Inflated:
+    """Inflates the way the game does: up to the original size, without requiring the end marker."""
+    d = zlib.decompressobj()
+    try:
+        data = d.decompress(payload, original)
+    except zlib.error:
+        return Inflated(None, False)
+    if len(data) != original:
+        return Inflated(None, d.eof)
+    return Inflated(data, d.eof)
+
+
 def read_file(archive: Archive, f: BinaryIO, e: Entry) -> bytes:
     """One file's contents, uncompressed."""
     _, payload, original = _split_stored(archive, f, e)
     if original is None:
         return payload
-    data = zlib.decompress(payload)
-    if len(data) != original:
-        raise BsaError(f"{archive.path.name}: {e.name} inflated to {len(data)} bytes, expected {original}")
-    return data
+    got = inflate(payload, original)
+    if got.data is None:
+        raise BsaError(f"{archive.path.name}: {e.name} is damaged: it does not inflate to its {original} bytes")
+    return got.data
 
 
-def _layout(version: int, flags: int, folders: list[Folder], sizes: list[list[int]]) -> tuple[int, int, int, list[int]]:
+def _layout(flags: int, folders: list[Folder]) -> tuple[int, int, int, list[int]]:
     """Offsets for a rewrite: (folder name total, file name total, first data offset, per-folder block offsets)."""
     fold_len = sum(len(fo.name.encode("cp1252", errors="replace")) + 1 for fo in folders) if flags & FLAG_DIR_NAMES else 0
     name_len = sum(len(e.name.encode("cp1252", errors="replace")) + 1 for fo in folders for e in fo.files) if flags & FLAG_FILE_NAMES else 0
@@ -196,74 +226,104 @@ def _layout(version: int, flags: int, folders: list[Folder], sizes: list[list[in
     return fold_len, name_len, at, blocks
 
 
-def _write(path: Path, version: int, flags: int, content: int, folders: list[Folder], payloads: Callable[[int, int], bytes], sizes: list[list[int]]) -> None:
-    """Writes an archive whose file data comes from payloads(folder index, file index)."""
-    fold_len, name_len, data_at, blocks = _layout(version, flags, folders, sizes)
+def _write(path: Path, version: int, flags: int, content: int, folders: list[Folder],
+           payloads: Callable[[int, int], tuple[bytes, int]]) -> None:
+    """Writes an archive whose file data comes from payloads(folder index, file index) -> (bytes, size field).
+
+    Where the data starts depends only on names, so the data goes first and
+    the records, which need each file's size, are written after it. That
+    lets a size be decided while the file is being inflated.
+    """
+    fold_len, name_len, data_at, blocks = _layout(flags, folders)
     nfiles = sum(len(fo.files) for fo in folders)
     tmp = path.with_name(path.name + ".flm-tmp")
-    with open(tmp, "wb") as out:
-        out.write(HEADER.pack(MAGIC, version, HEADER.size, flags, len(folders), nfiles, fold_len, name_len, content, 0))
-        for fo, block in zip(folders, blocks):
-            out.write(FOLDER_RECORD.pack(fo.hash, len(fo.files), block + name_len))
-        offset = data_at
-        for fi, fo in enumerate(folders):
-            if flags & FLAG_DIR_NAMES:
-                raw = fo.name.encode("cp1252", errors="replace") + b"\x00"
-                out.write(bytes([len(raw)]) + raw)
-            for ei, e in enumerate(fo.files):
-                out.write(FILE_RECORD.pack(e.hash, sizes[fi][ei], offset))
-                offset += sizes[fi][ei] & SIZE_MASK
-        if flags & FLAG_FILE_NAMES:
-            for fo in folders:
-                for e in fo.files:
-                    out.write(e.name.encode("cp1252", errors="replace") + b"\x00")
-        assert out.tell() == data_at
-        for fi, fo in enumerate(folders):
-            for ei in range(len(fo.files)):
-                out.write(payloads(fi, ei))
-    os.replace(tmp, path)
+    try:
+        with open(tmp, "wb") as out:
+            out.seek(data_at)
+            records: list[list[tuple[int, int]]] = []
+            offset = data_at
+            for fi, fo in enumerate(folders):
+                row = []
+                for ei in range(len(fo.files)):
+                    blob, size_field = payloads(fi, ei)
+                    if len(blob) != size_field & SIZE_MASK:
+                        raise BsaError(f"{path.name}: size field does not match the data written")
+                    out.write(blob)
+                    row.append((size_field, offset))
+                    offset += len(blob)
+                records.append(row)
+            out.seek(0)
+            out.write(HEADER.pack(MAGIC, version, HEADER.size, flags, len(folders), nfiles, fold_len, name_len, content, 0))
+            for fo, block in zip(folders, blocks):
+                out.write(FOLDER_RECORD.pack(fo.hash, len(fo.files), block + name_len))
+            for fo, row in zip(folders, records):
+                if flags & FLAG_DIR_NAMES:
+                    raw = fo.name.encode("cp1252", errors="replace") + b"\x00"
+                    out.write(bytes([len(raw)]) + raw)
+                for e, (size_field, at) in zip(fo.files, row):
+                    out.write(FILE_RECORD.pack(e.hash, size_field, at))
+            if flags & FLAG_FILE_NAMES:
+                for fo in folders:
+                    for e in fo.files:
+                        out.write(e.name.encode("cp1252", errors="replace") + b"\x00")
+            if out.tell() != data_at:
+                raise BsaError(f"{path.name}: header and records ran past the data")
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True)
+        raise
 
 
-def decompress(src: Path, dest: Path, progress: Callable[[int, int], None] | None = None) -> int:
-    """Writes src to dest with every file stored uncompressed. Returns the number of files inflated.
+@dataclass
+class DecompressResult:
+    inflated: int = 0
+    kept: list[str] = field(default_factory=list)       # damaged, left compressed as they were
+    no_end_marker: list[str] = field(default_factory=list)  # inflated fine, stream lacked its end
+
+
+def decompress(src: Path, dest: Path, progress: Callable[[int, int], None] | None = None) -> DecompressResult:
+    """Writes src to dest with every file stored uncompressed, where its data allows.
 
     Records, names, hashes, order and flags other than compression stay as
-    they were. dest may be src.
+    they were. A damaged file stays compressed, flagged per file. dest may
+    be src.
     """
     archive = read(src)
     flags = archive.flags & ~FLAG_COMPRESSED
     total = sum(len(fo.files) for fo in archive.folders)
-    # Sizes come from each entry's stored original size, so the layout is
-    # known before anything is inflated
-    sizes: list[list[int]] = []
-    with open(src, "rb") as f:
-        for fo in archive.folders:
-            row = []
-            for e in fo.files:
-                prefix, payload, original = _split_stored(archive, f, e)
-                row.append(len(prefix) + (original if original is not None else len(payload)))
-            sizes.append(row)
-    inflated = 0
+    result = DecompressResult()
     done = 0
     work = dest if dest != src else src.with_name(src.name + ".flm-new")
     with open(src, "rb") as f:
-        def payload(fi: int, ei: int) -> bytes:
-            nonlocal inflated, done
-            e = archive.folders[fi].files[ei]
+        def payload(fi: int, ei: int) -> tuple[bytes, int]:
+            nonlocal done
+            fo = archive.folders[fi]
+            e = fo.files[ei]
             prefix, data, original = _split_stored(archive, f, e)
-            if original is not None:
-                data = zlib.decompress(data)
-                if len(data) != original:
-                    raise BsaError(f"{src.name}: {e.name} inflated to {len(data)} bytes, expected {original}")
-                inflated += 1
             done += 1
             if progress and (done % 200 == 0 or done == total):
                 progress(done, total)
-            return prefix + data
-        _write(work, archive.version, flags, archive.content, archive.folders, payload, sizes)
+            if original is None:
+                blob = prefix + data
+                return blob, len(blob)
+            name = f"{fo.name}\\{e.name}"
+            got = inflate(data, original)
+            if got.data is None:
+                # Keep it exactly as stored; bit 30 marks it compressed now
+                # that the archive as a whole is not
+                f.seek(e.offset)
+                blob = f.read(e.stored_size)
+                result.kept.append(name)
+                return blob, len(blob) | SIZE_TOGGLE
+            if not got.complete_stream:
+                result.no_end_marker.append(name)
+            result.inflated += 1
+            blob = prefix + got.data
+            return blob, len(blob)
+        _write(work, archive.version, flags, archive.content, archive.folders, payload)
     if work != dest:
         os.replace(work, dest)
-    return inflated
+    return result
 
 
 def build(path: Path, files: dict[str, bytes], compress: bool = False, version: int = 104, content: int = 0, embed_names: bool = False) -> None:
@@ -291,8 +351,7 @@ def build(path: Path, files: dict[str, bytes], compress: bool = False, version: 
         folders.append(fo)
         blobs.append(row)
     flags = FLAG_DIR_NAMES | FLAG_FILE_NAMES | (FLAG_COMPRESSED if compress else 0) | (FLAG_EMBED_NAMES if embed_names else 0)
-    sizes = [[len(b) for b in row] for row in blobs]
-    _write(path, version, flags, content, folders, lambda fi, ei: blobs[fi][ei], sizes)
+    _write(path, version, flags, content, folders, lambda fi, ei: (blobs[fi][ei], len(blobs[fi][ei])))
 
 
 def write_invalidation_archive(path: Path) -> None:

@@ -1,5 +1,16 @@
 # Changes
 
+2026.12.21 - Decompress fix for the vanilla archives
+
+* Decompressing no longer stops on files Bethesda's tool packed without the end of their zlib stream. They are inflated to their full size the way the game reads them, and listed in the output
+* A file that really is damaged stays compressed, byte for byte, marked per file, so the game reads it as before and the rest of the archive is still decompressed
+* The archive is written data first and records after, so a file's size can be settled while it is inflated, in one pass over the archive
+* A failed or stopped run removes its partial files, and the next run clears any left from an older version
+* The step counts as done once the archive as a whole is uncompressed, even if one damaged file stays compressed
+* Tests for a stream without its end marker, a damaged file, and a failed write
+
+Reasons for changes: reported. On a Steam copy the step failed partway through Fallout - Meshes.bsa with "incomplete or truncated stream". Some vanilla files are packed incorrectly; BSArch ignores the same error for the same reason. The failed run also left a partial archive next to the original.
+
 2026.12.21 - Mod folder, FOSE from your own download, patcher and download fixes
 
 * A mod folder per game, set on the Settings page or with `--cli mod-folder`. The Mods page lists it at the top (archives as downloaded and extracted folders, Nexus id, installed or not) with Install ticked, Open mod folder and Refresh; `--cli available` lists it in a terminal

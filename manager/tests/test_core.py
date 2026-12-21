@@ -12,6 +12,7 @@ import tempfile
 import time
 import unittest
 import zipfile
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -101,7 +102,8 @@ class BsaTest(unittest.TestCase):
                 self.assertEqual(got, files)
                 out = Path(t) / "out.bsa"
                 n = bsa.decompress(src, out)
-                self.assertEqual(n, len(files))
+                self.assertEqual(n.inflated, len(files))
+                self.assertEqual(n.kept, [])
                 b = bsa.read(out)
                 self.assertFalse(b.any_compressed())
                 self.assertEqual([(fo.hash, [e.hash for e in fo.files]) for fo in a.folders],
@@ -112,6 +114,46 @@ class BsaTest(unittest.TestCase):
                 # In place works too
                 bsa.decompress(src, src)
                 self.assertFalse(bsa.read(src).any_compressed())
+
+    def test_badly_packed_and_damaged_files(self):
+        # Like the vanilla archives: one stream lacks its end marker (the game
+        # reads it fine), and here one is cut short and cannot be inflated
+        good, short, broken = b"good" * 3000, b"no end marker" * 900, b"broken" * 2000
+        def stored(data, cut):
+            z = zlib.compress(data)
+            return struct.pack("<I", len(data)) + z[: len(z) - cut]
+        items = sorted([("a.nif", stored(good, 0)), ("b.nif", stored(short, 4)), ("c.nif", stored(broken, 200))],
+                       key=lambda it: bsa.name_hash(it[0]))
+        fo = bsa.Folder("meshes", bsa.name_hash("meshes", True),
+                        [bsa.Entry(n, bsa.name_hash(n), len(b), 0) for n, b in items])
+        flags = bsa.FLAG_DIR_NAMES | bsa.FLAG_FILE_NAMES | bsa.FLAG_COMPRESSED
+        with tempfile.TemporaryDirectory() as t:
+            src = Path(t) / "vanilla.bsa"
+            bsa._write(src, 104, flags, bsa.CONTENT_MESHES, [fo], lambda fi, ei: (items[ei][1], len(items[ei][1])))
+            self.assertTrue(bsa.read(src).needs_decompress())
+            r = bsa.decompress(src, src)
+            self.assertEqual((r.inflated, r.no_end_marker, r.kept), (2, ["meshes\\b.nif"], ["meshes\\c.nif"]))
+            self.assertFalse(list(Path(t).glob("*.flm-*")), "no partial files left")
+            b = bsa.read(src)
+            self.assertFalse(b.needs_decompress(), "done, though one file stays compressed")
+            with open(src, "rb") as f:
+                byname = {e.name: e for _, e in b.entries()}
+                self.assertEqual(bsa.read_file(b, f, byname["a.nif"]), good)
+                self.assertEqual(bsa.read_file(b, f, byname["b.nif"]), short)
+                self.assertTrue(b.compressed(byname["c.nif"]))
+                f.seek(byname["c.nif"].offset)
+                self.assertEqual(f.read(byname["c.nif"].stored_size), dict(items)["c.nif"], "kept byte for byte")
+                with self.assertRaises(bsa.BsaError):
+                    bsa.read_file(b, f, byname["c.nif"])
+
+    def test_failed_write_leaves_nothing(self):
+        fo = bsa.Folder("meshes", bsa.name_hash("meshes", True), [bsa.Entry("a.nif", bsa.name_hash("a.nif"), 4, 0)])
+        def boom(fi, ei):
+            raise RuntimeError("stopped")
+        with tempfile.TemporaryDirectory() as t:
+            with self.assertRaises(RuntimeError):
+                bsa._write(Path(t) / "x.bsa", 104, bsa.FLAG_DIR_NAMES | bsa.FLAG_FILE_NAMES, 0, [fo], boom)
+            self.assertEqual(list(Path(t).iterdir()), [])
 
     def test_invalidation_archive_reads_back(self):
         with tempfile.TemporaryDirectory() as t:
