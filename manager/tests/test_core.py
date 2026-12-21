@@ -16,7 +16,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from flm_manager import bsa, deploy, fomod, ini_fixes, known_mods, nexus, pe_info, plugins, prefix  # noqa: E402
+from flm_manager import (  # noqa: E402
+    bsa, components, deploy, downloads, fomod, ini_fixes, known_mods, mod_folder, nexus, pe_info, plugins, prefix, wine,
+)
 from flm_manager.bethesda_ini import BethesdaIni  # noqa: E402
 from flm_manager.finder import Install, _steam  # noqa: E402
 from flm_manager.games import FALLOUT3  # noqa: E402
@@ -358,6 +360,29 @@ class SetupTest(unittest.TestCase):
         s.deploy(lambda m: None)
         self.assertIn("look.esp", plugins.read_active(s.folders.plugins_txt))
 
+    def test_fose_from_extracted_folder_and_folder_mods(self):
+        s = self.session
+        fose = self.root / "Fallout Script Extender (FOSE)-8606-1-3-2-newloader-1666407520"
+        (fose / "src").mkdir(parents=True)
+        for name in ("fose_1_7.dll", "fose_1_7ng.dll", "fose_loader.exe", "fose_editor_1_5.dll"):
+            (fose / name).write_bytes(b"x")
+        (fose / "fose_readme.txt").write_text("r")
+        components.by_key("fose").apply(s, lambda m: None, fose)
+        self.assertTrue((self.game_dir / "fose_loader.exe").is_file())
+        self.assertFalse((self.game_dir / "fose_readme.txt").exists())
+        self.assertTrue(components.by_key("fose").status(s).done)
+        # A mod extracted by hand installs from its folder, which is left untouched
+        mod = self.root / "Street Lights-8069-2-0-1250000000"
+        (mod / "Data").mkdir(parents=True)
+        (mod / "Data/StreetLights.esm").write_bytes(plugin_bytes(["Fallout3.esm"], True))
+        mod_id = install_archive(s, mod, None, True, log=lambda m: None)
+        self.assertEqual(s.library.get(mod_id).nexus_id, 8069)
+        self.assertEqual(s.library.get(mod_id).name, "Street Lights")
+        self.assertTrue((mod / "Data/StreetLights.esm").is_file())
+        # The setup steps find their archives in the mod folder by Nexus id
+        s.settings.mod_folders["fo3"] = str(self.root)
+        self.assertEqual(components.by_key("fose").find_archive(s), fose)
+
     def test_plugin_order_and_checks(self):
         data = self.game_dir / "Data"
         (data / "child.esp").write_bytes(plugin_bytes(["Fallout3.esm", "parent.esm"]))
@@ -382,6 +407,79 @@ class SetupTest(unittest.TestCase):
         notes = known_mods.check(self.game_dir, found, ["Fallout3.esm", "BrokenSteel.esm", "Fellout-Full.esp"])
         self.assertTrue(any("New Vegas" in n for n in notes))
         self.assertTrue(any("Fellout-BrokenSteel.esp" in n for n in notes))
+
+
+class ModFolderTest(unittest.TestCase):
+    def test_nexus_names(self):
+        self.assertEqual(mod_folder.parse_name(Path("Fallout Anniversary Patcher-24913-1-4-1700000000.7z")),
+                         ("Fallout Anniversary Patcher", 24913))
+        self.assertEqual(mod_folder.parse_name(Path("Fallout Script Extender (FOSE)-8606-1-3-2-newloader-1666407520.zip")),
+                         ("Fallout Script Extender (FOSE)", 8606))
+        self.assertEqual(mod_folder.parse_name(Path("fose_v1_3_beta2.7z")), ("fose_v1_3_beta2", None))
+
+    def test_find(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            (d / "Fellout 1_21R2-2672-1-21R2-1300000000.zip").write_bytes(b"")
+            (d / "fose_v1_3_beta2.7z").write_bytes(b"")
+            (d / "notes.txt").write_text("x")
+            (d / "Street Lights").mkdir()
+            names = sorted(e.path.name for e in mod_folder.scan(d))
+            self.assertEqual(names, ["Fellout 1_21R2-2672-1-21R2-1300000000.zip", "Street Lights", "fose_v1_3_beta2.7z"])
+            self.assertEqual(mod_folder.find(d, 2672).name, "Fellout 1_21R2-2672-1-21R2-1300000000.zip")
+            self.assertEqual(mod_folder.find(d, 8606, ("script extender", "fose_v1")).name, "fose_v1_3_beta2.7z")
+            self.assertIsNone(mod_folder.find(d, 24913, ("anniversary patcher",)))
+
+    def test_ca_bundle(self):
+        with tempfile.TemporaryDirectory() as t:
+            bundle = Path(t) / "ca-bundle.pem"
+            bundle.write_text("x")
+            old = os.environ.pop("SSL_CERT_FILE", None)
+            try:
+                self.assertEqual(downloads.ca_bundle(("/nonexistent/a.crt", str(bundle))), str(bundle))
+            finally:
+                if old is not None:
+                    os.environ["SSL_CERT_FILE"] = old
+
+
+class RunnerTest(unittest.TestCase):
+    def test_falls_through_until_done(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            exe = d / "Patcher.exe"
+            exe.write_bytes(b"MZ")
+            marker = d / "patched"
+            fake = [
+                wine.Runner("first", ["sh", "-c", "echo 0034:err:service:noise; echo Invalid executable; exit 1", "sh"], dict(os.environ)),
+                wine.Runner("second", ["sh", "-c", f"touch '{marker}'", "sh"], dict(os.environ)),
+            ]
+            old = wine.runners
+            wine.runners = lambda *a: fake
+            lines = []
+            try:
+                code = wine.run(None, FALLOUT3, exe, d / "pfx", lines.append, done=marker.exists, log_file=d / "run.log")
+            finally:
+                wine.runners = old
+            self.assertEqual(code, 0)
+            self.assertIn("  Invalid executable", lines)
+            self.assertFalse(any("noise" in l for l in lines), "Wine chatter stays out of the window")
+            self.assertIn("noise", (d / "run.log").read_text(), "and goes to the full log")
+
+    def test_reports_the_flatpak_fix(self):
+        with tempfile.TemporaryDirectory() as t:
+            d = Path(t)
+            exe = d / "Patcher.exe"
+            exe.write_bytes(b"MZ")
+            cmd = "flatpak override --user --filesystem=/mnt/games/SteamLibrary com.github.Matoking.protontricks"
+            fake = [wine.Runner("protontricks (Flatpak)", ["sh", "-c", f"echo '  {cmd}'; exit 1", "sh"], dict(os.environ))]
+            old = wine.runners
+            wine.runners = lambda *a: fake
+            try:
+                with self.assertRaises(RuntimeError) as ctx:
+                    wine.run(None, FALLOUT3, exe, d / "pfx", lambda m: None, done=lambda: False)
+            finally:
+                wine.runners = old
+            self.assertIn(cmd, str(ctx.exception))
 
 
 class SmallTests(unittest.TestCase):

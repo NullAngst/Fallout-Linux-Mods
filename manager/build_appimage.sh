@@ -12,8 +12,8 @@
 #   version        shown in the app (default: dev)
 #   output folder  where the AppImage goes (default: dist)
 #
-# Needs: python3 with pip (PyQt6 and PyInstaller are installed with pip if
-# missing), curl and tar (for 7-Zip and appimagetool).
+# Needs: python3 with pip (PyQt6, PyInstaller and certifi, a fallback
+# certificate store, are installed with pip if missing), curl and tar (for 7-Zip and appimagetool).
 
 set -euo pipefail
 
@@ -43,11 +43,11 @@ trap 'rm -rf -- "$work"' EXIT
 
 # ---- Python packages ----
 
-if ! python3 -c 'import PyQt6.QtWidgets, PyQt6.QtNetwork, PyInstaller' >/dev/null 2>&1; then
-    say "Installing PyQt6 and PyInstaller with pip"
-    python3 -m pip install --upgrade PyQt6 pyinstaller ||
-        python3 -m pip install --break-system-packages --upgrade PyQt6 pyinstaller ||
-        die "pip could not install PyQt6 and PyInstaller"
+if ! python3 -c 'import PyQt6.QtWidgets, PyQt6.QtNetwork, PyInstaller, certifi' >/dev/null 2>&1; then
+    say "Installing PyQt6, PyInstaller and certifi with pip"
+    python3 -m pip install --upgrade PyQt6 pyinstaller certifi ||
+        python3 -m pip install --break-system-packages --upgrade PyQt6 pyinstaller certifi ||
+        die "pip could not install PyQt6, PyInstaller and certifi"
 fi
 
 # ---- The app, with its version written in ----
@@ -85,6 +85,8 @@ python3 -m PyInstaller --noconfirm --clean --windowed --log-level WARN \
     --name flm-manager \
     --paths "$work/src" \
     --hidden-import PyQt6.QtNetwork \
+    --hidden-import certifi \
+    --collect-data certifi \
     --distpath "$work/dist" --workpath "$work/build" --specpath "$work" \
     "${data_args[@]}" \
     "$work/launch.py"

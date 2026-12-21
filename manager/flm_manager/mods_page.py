@@ -1,8 +1,14 @@
-"""The Mods page: the library in priority order, lowest first, so the last one wins a conflict.
+"""The Mods page: your mod folder on top, the installed mods underneath.
 
-Tick to enable, Up and Down to change who wins, then Deploy to put it all in
-the game. Archives can be dropped on the list. Mods the base setup put in
-(FOSE, fo3_linux) show here too and can be turned off like any other.
+Your mod folder (set on the Settings page) is where the archives you
+downloaded are kept, as they came: zip, 7z or rar, no need to extract. Tick
+the ones to install and press Install ticked. Folders someone already
+extracted are listed and install the same way.
+
+Installed mods are in priority order, lowest first, so the last one wins a
+conflict. Tick to enable, Up and Down to change who wins, then Deploy to put
+it all in the game. Mods the base setup put in (FOSE, fo3_linux) show here
+too and can be turned off like any other.
 """
 
 from __future__ import annotations
@@ -11,10 +17,11 @@ from pathlib import Path
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QFileDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget,
+    QFileDialog, QGroupBox, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSplitter, QTreeWidget, QTreeWidgetItem,
+    QVBoxLayout, QWidget,
 )
 
-from flm_manager import deploy
+from flm_manager import components, deploy, mod_folder
 from flm_manager.archives import EXTENSIONS
 from flm_manager.session import Session
 
@@ -29,16 +36,48 @@ class ModsPage(QWidget):
         super().__init__(parent)
         self.session: Session | None = None
         self.setAcceptDrops(True)
-        col = QVBoxLayout(self)
-        hint = QLabel("Lower in the list wins when two mods ship the same file. Changes reach the game when you Deploy. "
-                      "Drop archives here, or use Mod Manager Download on Nexus once the handler is set up in Settings.")
+        outer = QVBoxLayout(self)
+        split = QSplitter(Qt.Orientation.Vertical)
+
+        # Your mod folder
+        self.folder_box = QGroupBox("Your mod folder")
+        fcol = QVBoxLayout(self.folder_box)
+        self.folder_hint = QLabel("")
+        self.folder_hint.setWordWrap(True)
+        self.folder_hint.setProperty("role", "help")
+        fcol.addWidget(self.folder_hint)
+        self.available = QTreeWidget()
+        self.available.setHeaderLabels(["Download", "Nexus id", "Installed"])
+        self.available.setRootIsDecorated(False)
+        self.available.setColumnWidth(0, 460)
+        self.available.setMinimumHeight(140)
+        fcol.addWidget(self.available, 1)
+        frow = QHBoxLayout()
+        self.install_ticked = QPushButton("Install ticked")
+        self.install_ticked.setProperty("primary", True)
+        self.install_ticked.clicked.connect(self._install_ticked)
+        open_mods = QPushButton("Open mod folder")
+        open_mods.clicked.connect(self._open_mod_folder)
+        refresh = QPushButton("Refresh")
+        refresh.clicked.connect(self.fill_available)
+        frow.addWidget(open_mods)
+        frow.addWidget(refresh)
+        frow.addStretch(1)
+        frow.addWidget(self.install_ticked)
+        fcol.addLayout(frow)
+        split.addWidget(self.folder_box)
+
+        # Installed mods
+        box = QGroupBox("Installed mods (lower in the list wins when two ship the same file)")
+        col = QVBoxLayout(box)
+        hint = QLabel("Changes reach the game when you Deploy. Archives can also be dropped here, or come from "
+                      "Mod Manager Download on Nexus once the handler is set up in Settings.")
         hint.setWordWrap(True)
         hint.setProperty("role", "help")
         col.addWidget(hint)
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(["Mod", "Version", "Source", "Conflicts"])
         self.tree.setRootIsDecorated(False)
-        self.tree.setAlternatingRowColors(False)
         self.tree.itemChanged.connect(self._toggled)
         self.tree.setColumnWidth(0, 360)
         col.addWidget(self.tree, 1)
@@ -48,27 +87,41 @@ class ModsPage(QWidget):
 
         row = QHBoxLayout()
         add = QPushButton("Install archive…")
+        add.setToolTip("A mod archive as downloaded: zip, 7z or rar")
         add.clicked.connect(self._pick)
+        add_folder = QPushButton("Install folder…")
+        add_folder.setToolTip("A mod that was already extracted")
+        add_folder.clicked.connect(self._pick_folder)
         up = QPushButton("Up")
         up.clicked.connect(lambda: self._move(-1))
         down = QPushButton("Down")
         down.clicked.connect(lambda: self._move(1))
         remove = QPushButton("Remove")
         remove.clicked.connect(self._remove)
-        folder = QPushButton("Open its folder")
+        folder = QPushButton("Open its files")
+        folder.setToolTip("The installed copy of the selected mod, in the library")
         folder.clicked.connect(self._open)
+        library = QPushButton("Open library")
+        library.setToolTip("Where FLM-Manager keeps the installed copies. A mod folder copied into mods/ here shows up in the list, turned off.")
+        library.clicked.connect(self._open_library)
         purge = QPushButton("Purge")
         purge.setToolTip("Take every mod out of the game folder and put back what they replaced. The library is kept.")
         purge.clicked.connect(self.purge_requested)
         self.deploy_button = QPushButton("Deploy")
         self.deploy_button.setProperty("primary", True)
         self.deploy_button.clicked.connect(self.deploy_requested)
-        for b in (add, up, down, remove, folder):
+        for b in (add, add_folder, up, down, remove, folder, library):
             row.addWidget(b)
         row.addStretch(1)
         row.addWidget(purge)
         row.addWidget(self.deploy_button)
         col.addLayout(row)
+        split.addWidget(box)
+        split.setChildrenCollapsible(False)
+        split.setStretchFactor(0, 1)
+        split.setStretchFactor(1, 1)
+        split.setSizes([360, 360])
+        outer.addWidget(split)
         self._filling = False
 
     # -- filling --
@@ -76,6 +129,65 @@ class ModsPage(QWidget):
     def show_session(self, s: Session | None) -> None:
         self.session = s
         self.fill()
+        self.fill_available()
+
+    def _mod_folder(self) -> Path | None:
+        return self.session.settings.mod_folder(self.session.game.key) if self.session else None
+
+    def fill_available(self) -> None:
+        self.available.clear()
+        folder = self._mod_folder()
+        if not self.session:
+            self.folder_hint.setText("")
+            return
+        if not folder:
+            self.folder_box.setTitle("Your mod folder")
+            self.folder_hint.setText("Set the folder you keep your downloaded mods in on the Settings page, for example "
+                                     "~/Games/Fallout_Mods/Fallout_3. Keep the archives as downloaded; no need to extract them.")
+            return
+        self.folder_box.setTitle(f"Your mod folder: {folder}")
+        entries = mod_folder.scan(folder)
+        self.folder_hint.setText("Archives as downloaded (zip, 7z, rar) and already extracted folders. Tick and Install. "
+                                 "The base setup's own downloads (patchers, FOSE) are used from the Setup page."
+                                 if entries else "Nothing here yet. Download mods from Nexus into this folder, then press Refresh.")
+        installed = {m.source.lower() for m in self.session.library.mods}
+        setup_ids = {st.nexus_id for st in components.STEPS if st.nexus_id}
+        for e in entries:
+            done = e.path.name.lower() in installed
+            setup = e.nexus_id in setup_ids
+            item = QTreeWidgetItem([e.path.name + ("/" if e.is_folder else ""), str(e.nexus_id or ""),
+                                    "yes" if done else ("Setup page" if setup else "")])
+            item.setData(0, Qt.ItemDataRole.UserRole, str(e.path))
+            if not setup:
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                item.setCheckState(0, Qt.CheckState.Unchecked)
+            self.available.addTopLevelItem(item)
+
+    def _install_ticked(self) -> None:
+        paths = []
+        for i in range(self.available.topLevelItemCount()):
+            item = self.available.topLevelItem(i)
+            if item.checkState(0) == Qt.CheckState.Checked:
+                paths.append(Path(item.data(0, Qt.ItemDataRole.UserRole)))
+        if paths:
+            self.install_requested.emit(paths)
+
+    def _open_mod_folder(self) -> None:
+        folder = self._mod_folder()
+        if folder and folder.is_dir():
+            self.open_folder.emit(folder)
+        else:
+            QMessageBox.information(self, "No mod folder", "Set your mod folder on the Settings page first.")
+
+    def _open_library(self) -> None:
+        if self.session:
+            self.open_folder.emit(self.session.library.mods_dir)
+
+    def _pick_folder(self) -> None:
+        start = str(self._mod_folder() or Path.home())
+        name = QFileDialog.getExistingDirectory(self, "Install an extracted mod folder", start)
+        if name:
+            self.install_requested.emit([Path(name)])
 
     def fill(self) -> None:
         self._filling = True
@@ -143,7 +255,7 @@ class ModsPage(QWidget):
             self.open_folder.emit(self.session.library.mods_dir / mod_id)
 
     def _pick(self) -> None:
-        names, _ = QFileDialog.getOpenFileNames(self, "Install mod archives", str(Path.home() / "Downloads"),
+        names, _ = QFileDialog.getOpenFileNames(self, "Install mod archives", str(self._mod_folder() or Path.home() / "Downloads"),
                                                 "Archives (" + " ".join(f"*{e}" for e in EXTENSIONS) + ")")
         if names:
             self.install_requested.emit([Path(n) for n in names])

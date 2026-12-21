@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (
-    QCheckBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
+    QCheckBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
 from flm_manager import ini_fixes, nexus, sources
@@ -40,6 +40,28 @@ class SettingsPage(QWidget):
         scroll.setWidgetResizable(True)
         body = QWidget()
         col = QVBoxLayout(body)
+
+        mf = QGroupBox("Your mod folder")
+        mform = QVBoxLayout(mf)
+        mhint = QLabel("The folder you download Fallout 3 mods into, for example ~/Games/Fallout_Mods/Fallout_3. Keep the "
+                       "archives there as downloaded (zip, 7z or rar); FLM-Manager unpacks its own copy when it installs one. "
+                       "The Setup page finds the patchers and FOSE here, and the Mods page lists everything in it.")
+        mhint.setWordWrap(True)
+        mhint.setProperty("role", "help")
+        mform.addWidget(mhint)
+        mrow = QHBoxLayout()
+        self.mod_folder = QLineEdit()
+        self.mod_folder.setPlaceholderText("Not set")
+        browse = QPushButton("Browse…")
+        browse.clicked.connect(self._browse_mod_folder)
+        open_mf = QPushButton("Open")
+        open_mf.clicked.connect(lambda: self.mod_folder.text().strip() and Path(self.mod_folder.text().strip()).expanduser().is_dir()
+                                and self.open_folder.emit(Path(self.mod_folder.text().strip()).expanduser()))
+        mrow.addWidget(self.mod_folder, 1)
+        mrow.addWidget(browse)
+        mrow.addWidget(open_mf)
+        mform.addLayout(mrow)
+        col.addWidget(mf)
 
         nx = QGroupBox("Nexus Mods")
         form = QFormLayout(nx)
@@ -130,8 +152,16 @@ class SettingsPage(QWidget):
             path = find_ci(path, part) if path else None
         return path
 
+    def _browse_mod_folder(self) -> None:
+        start = self.mod_folder.text().strip() or str(Path.home() / "Games")
+        name = QFileDialog.getExistingDirectory(self, "Pick the folder you keep your downloaded mods in", str(Path(start).expanduser()))
+        if name:
+            self.mod_folder.setText(name)
+
     def show_session(self, s: Session | None) -> None:
         self.session = s
+        key = s.game.key if s else "fo3"
+        self.mod_folder.setText(self.settings.mod_folders.get(key, ""))
         ini = self._our_ini()
         for (section, key), box in self.our_boxes.items():
             box.setEnabled(bool(ini))
@@ -155,6 +185,14 @@ class SettingsPage(QWidget):
         s.frame_cap = self.cap.value()
         s.keep_bsa_originals = self.keep.isChecked()
         s.ini_fixes = [k for k, b in self.fix_boxes.items() if b.isChecked()]
+        key = self.session.game.key if self.session else "fo3"
+        folder = self.mod_folder.text().strip()
+        if folder and not Path(folder).expanduser().is_dir():
+            self.log(f"Mod folder {folder} does not exist; not saved")
+        elif folder:
+            s.mod_folders[key] = str(Path(folder).expanduser())
+        else:
+            s.mod_folders.pop(key, None)
         s.save()
         ini_path = self._our_ini()
         if ini_path:

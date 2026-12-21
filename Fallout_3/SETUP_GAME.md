@@ -15,7 +15,8 @@ This takes a store copy of Fallout 3 to the modded base: patched to 1.7.0.3, FOS
 1. Start Fallout 3 once from Steam, Heroic, Lutris or Bottles, let the launcher pick its video settings, start the game, and quit at the main menu. This creates `Fallout.ini` and the other files inside the game's Wine prefix.
 2. Run FLM-Manager. It looks in Steam, Steam Flatpak, Heroic, Lutris, Bottles and `~/Games`, and fills in the copy it finds. If it found none or the wrong one, press Browse and pick the folder holding `Fallout3.exe`.
 3. Check the line under the folder: it names the store, the exe version and the prefix it found. "prefix: not found" means step 1 has not happened yet.
-4. On the Setup page, press "Open the Nexus page" beside Fallout Anniversary Patcher, download the main file, then press "Pick the archive" and choose it. With the Nexus handler set up (Settings page), Mod Manager Download on that page fills this in by itself.
+4. Pick a folder for your Fallout 3 downloads and set it on the Settings page, under "Your mod folder". I use `~/Games/Fallout_Mods/Fallout_3`; any folder works.
+4.5. On the Setup page, press "Open the Nexus page" beside Fallout Anniversary Patcher and beside FOSE 1.3, and download the main file of each into that folder. Leave them as they came: zip, 7z and rar all work, no need to extract. The Setup page finds them by the Nexus id in the file name and shows the name beside the step. If you keep them elsewhere, or already extracted them, press "Pick the archive" and choose the archive, or any file inside the extracted folder. With the Nexus handler set up (Settings page), Mod Manager Download on those pages works too.
 5. Leave the ticked steps as they are and press Go. The output shows each step. The patcher runs in the background; it takes a few seconds.
 5.5. If you plan to use the Updated Unofficial Fallout 3 Patch, tick the ESM Patcher step too, download it the same way from its Nexus page, pick the archive and press Go again. It opens its own window; point it at the game folder if it asks.
 6. Press "Check again". Every step you ran should say Done.
@@ -25,7 +26,7 @@ Now Fallout 3 is on 1.7.0.3 with FOSE, fo3_linux is smoothing the frame timing, 
 
 ## Adding mods
 
-1. On the Mods page, press "Install archive" or drop archives on the list. Archives with a FOMOD installer open its wizard.
+1. On the Mods page, the top list is your mod folder. Tick what you want and press Install ticked. "Install archive" and "Install folder" take one from anywhere else, and you can drop archives on the list. Archives with a FOMOD installer open its wizard. "Open mod folder" opens your download folder, "Open library" the copies FLM-Manager installed.
 2. Tick or untick mods, and use Up and Down to decide which one wins when two ship the same file: lower wins.
 3. Press Deploy.
 4. On the Plugins page, check for red lines (missing masters), press Sort if you are unsure of the order, then Save.
@@ -38,13 +39,16 @@ Everything the window does, the command line does too:
 
 ```
 ./FLM-Manager-x86_64.AppImage --cli find
-./FLM-Manager-x86_64.AppImage --cli setup --patcher ~/Downloads/Fallout\ Anniversary\ Patcher-24913-1-1.7z
+./FLM-Manager-x86_64.AppImage --cli mod-folder ~/Games/Fallout_Mods/Fallout_3
+./FLM-Manager-x86_64.AppImage --cli available
+./FLM-Manager-x86_64.AppImage --cli setup
+./FLM-Manager-x86_64.AppImage --cli setup --patcher ~/Downloads/Fallout\ Anniversary\ Patcher-24913-1-1.7z --fose ~/Downloads/fose_v1_3_beta2.7z
 ./FLM-Manager-x86_64.AppImage --cli status
 ./FLM-Manager-x86_64.AppImage --cli install ~/Downloads/SomeMod.7z
 ./FLM-Manager-x86_64.AppImage --cli plugins --sort
 ```
 
-Add `-g "/path/to/Fallout 3 goty"` when more than one copy is installed. `setup --steps ini_fixes,fose,fo3_linux` runs only the steps named; the keys are `ini_fixes`, `anniversary_patcher`, `fose`, `fo3_linux`, `decompress`, `frame_cap` and `esm_patcher`.
+`setup` finds the patcher and FOSE in the mod folder by itself; `--patcher` and `--fose` point at them anywhere else. Add `-g "/path/to/Fallout 3 goty"` when more than one copy is installed. `setup --steps ini_fixes,fose,fo3_linux` runs only the steps named; the keys are `ini_fixes`, `anniversary_patcher`, `fose`, `fo3_linux`, `decompress`, `frame_cap` and `esm_patcher`.
 
 ## Undoing it
 
@@ -56,6 +60,6 @@ Add `-g "/path/to/Fallout 3 goty"` when more than one copy is installed. `setup 
 ## Store notes
 
 - **Steam, native.** The prefix is `steamapps/compatdata/22370/pfx` (22300 for the plain edition), in the library the game is installed in. The patchers run through protontricks when it is installed, else the newest Proton in your Steam folders.
-- **Steam, Flatpak.** The same, under `~/.var/app/com.valvesoftware.Steam`. Install protontricks from Flathub (`com.github.Matoking.protontricks`) for the patcher step; give it access to your Steam library with Flatseal if the library is outside your home folder.
+- **Steam, Flatpak.** The same, under `~/.var/app/com.valvesoftware.Steam`. Install protontricks from Flathub (`com.github.Matoking.protontricks`) for the patcher step; give it access to your Steam library if the library is outside your home folder. When it cannot see the library, the output shows the exact `flatpak override --user --filesystem=...` command to run; Flatseal does the same. Without that, FLM-Manager falls back to Proton.
 - **GOG through Heroic.** The prefix and Wine build are the ones set in the game's settings in Heroic. The patcher runs with that same Wine.
 - **GOG through Lutris or Bottles.** The prefix is the game's own; the patcher runs with the system Wine on that prefix, or through bottles-cli.

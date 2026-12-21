@@ -50,6 +50,7 @@ class StepRow(QFrame):
             page.clicked.connect(lambda: open_url(sources.nexus_files_page(sources.NEXUS_GAME_FO3, step.nexus_id)))
             pick = QPushButton("Pick the archive…")
             pick.clicked.connect(self.pick)
+            pick.setToolTip("The file as downloaded. An already extracted folder works too: pick any file inside it.")
             self.archive_label = QLabel("No archive picked")
             self.archive_label.setProperty("role", "help")
             row.addWidget(page)
@@ -60,14 +61,19 @@ class StepRow(QFrame):
 
     def pick(self) -> None:
         name, _ = QFileDialog.getOpenFileName(self, f"Pick the {self.step.title} archive", str(Path.home() / "Downloads"),
-                                              "Archives (" + " ".join(f"*{e}" for e in EXTENSIONS) + ")")
-        if name:
-            self.set_archive(Path(name))
+                                              "Archives (" + " ".join(f"*{e}" for e in EXTENSIONS) + ");;Any file in an extracted folder (*)")
+        if not name:
+            return
+        path = Path(name)
+        # A file picked inside an extracted folder stands for the folder
+        if not path.name.lower().endswith(EXTENSIONS):
+            path = path.parent
+        self.set_archive(path)
 
     def set_archive(self, path: Path | None) -> None:
         self.archive = path
         if self.step.nexus_id:
-            self.archive_label.setText(path.name if path else "No archive picked")
+            self.archive_label.setText((path.name + ("/" if path.is_dir() else "")) if path else "No archive picked: set your mod folder in Settings, or pick it")
 
     def show_status(self, st: components.Status) -> None:
         mark = {True: ("Done", "good"), False: ("To do", "warn"), None: ("Unknown", "")}[st.done]
@@ -87,8 +93,8 @@ class SetupPage(QWidget):
         super().__init__(parent)
         outer = QVBoxLayout(self)
         intro = QLabel("The base every other mod builds on: a patched, stable, up to date Fallout 3. Steps already done are "
-                       "unticked; tick one to run it again. Nothing here ships the game or other people's mods: the patchers "
-                       "come from your own Nexus downloads and FOSE from its own site.")
+                       "unticked; tick one to run it again. Downloads stay as they came (zip, 7z or rar), no need to extract "
+                       "them. Set your mod folder on the Settings page and the archives below are found by themselves.")
         intro.setWordWrap(True)
         outer.addWidget(intro)
         scroll = QScrollArea()
@@ -125,8 +131,8 @@ class SetupPage(QWidget):
         for r in self.rows:
             if r.step.key in statuses:
                 r.show_status(statuses[r.step.key])
-            if s and r.step.nexus_id and not r.archive:
-                r.set_archive(self._downloaded(s, r.step))
+            if s and r.step.nexus_id and (not r.archive or not r.archive.exists()):
+                r.set_archive(r.step.find_archive(s))
         while self.rec_layout.count():
             item = self.rec_layout.takeAt(0)
             if item.widget():
@@ -148,15 +154,6 @@ class SetupPage(QWidget):
             b.clicked.connect(lambda _c, u=rec.url(s.game.nexus_game): open_url(u))
             h.addWidget(b)
             self.rec_layout.addWidget(row)
-
-    def _downloaded(self, s: Session, step: components.Step) -> Path | None:
-        """A Mod Manager Download for this step's Nexus page that already landed in the library."""
-        marker = s.library.downloads / f".nexus-{step.nexus_id}"
-        if marker.is_file():
-            p = s.library.downloads / marker.read_text().strip()
-            if p.is_file():
-                return p
-        return None
 
     def set_busy(self, busy: bool) -> None:
         self.go_button.setEnabled(not busy)
