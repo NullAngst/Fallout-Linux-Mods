@@ -18,7 +18,7 @@ This takes a store copy of Fallout 3 to the modded base: patched to 1.7.0.3, FOS
 4. Pick a folder for your Fallout 3 downloads and set it on the Settings page, under "Your mod folder". I use `~/Games/Fallout_Mods/Fallout_3`; any folder works.
 4.5. On the Setup page, press "Open the Nexus page" beside Fallout Anniversary Patcher and beside FOSE 1.3, and download the main file of each into that folder. Leave them as they came: zip, 7z and rar all work, no need to extract. The Setup page finds them by the Nexus id in the file name and shows the name beside the step. If you keep them elsewhere, or already extracted them, press "Pick the archive" and choose the archive, or any file inside the extracted folder. With the Nexus handler set up (Settings page), Mod Manager Download on those pages works too.
 5. Leave the ticked steps as they are and press Go. The output shows each step. The patcher runs in the background; it takes a few seconds.
-5.5. If you plan to use the Updated Unofficial Fallout 3 Patch, tick the ESM Patcher step too, download it the same way from its Nexus page, pick the archive and press Go again. It opens its own window; point it at the game folder if it asks.
+5.5. If you plan to use the Updated Unofficial Fallout 3 Patch, tick the ESM Patcher step too, download it the same way from its Nexus page, pick the archive and press Go again. It opens its own window; both of its folders should be the game's `Data` folder, which the output names. FLM-Manager backs up the six master files to the library's `esm_originals` folder first and checks they changed afterwards.
 6. Press "Check again". Every step you ran should say Done.
 7. Start the game from Steam, Heroic, Lutris or Bottles as usual. After the patcher, Fallout3.exe loads FOSE by itself, so nothing about how you start it changes. To confirm, open the console with the key under Esc and type `GetFOSEVersion`.
 
@@ -56,6 +56,7 @@ Everything the window does, the command line does too:
 - The ini: `Fallout.ini.flm-backup` beside `Fallout.ini` is the file as it was before the first change.
 - The archives: the originals are in the library's `bsa_originals` folder (Settings, Folders, Mod library) unless you turned that off. Verifying the game files in Steam or GOG also restores them.
 - The exe: the Anniversary Patcher keeps its own backup; verifying the game files restores the store build.
+- The masters, after the ESM Patcher: copy them back from the library's `esm_originals` folder, or verify the game files.
 
 ## Store notes
 
