@@ -18,6 +18,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from flm_manager import (  # noqa: E402
+    game_config,
     bsa, components, deploy, downloads, fomod, ini_fixes, known_mods, mod_folder, nexus, pe_info, plugins, prefix, wine,
 )
 from flm_manager.bethesda_ini import BethesdaIni  # noqa: E402
@@ -458,6 +459,55 @@ class SetupTest(unittest.TestCase):
             wine.runners = old
         self.assertIn("flatpak override --user --filesystem=", str(ctx.exception))
         self.assertFalse(components.by_key("esm_patcher").status(s).done)
+
+    def test_game_config(self):
+        s = self.session
+        default = self.game_dir / "Fallout_default.ini"
+        default.write_bytes(default.read_bytes() + b"[Display]\r\nfDefault1stPersonFOV=55.0000\r\nfPipboy1stPersonFOV=47.0000\r\n"
+                            b"[Controls]\r\nfForegroundMouseAccelBase=0\r\nfForegroundMouseAccelTop=0\r\n"
+                            b"fForegroundMouseBase=0.0000\r\nfForegroundMouseMult=1.0000\r\n")
+        default.write_bytes(default.read_bytes().replace(b"sLanguage=ENGLISH", b"sLanguage=ENGLISH\r\nSIntroSequence=Bethesda ESRB Logo.bik"))
+        # Before the game ever ran: Fallout.ini can be made from the default, FalloutPrefs.ini cannot
+        self.assertEqual(set(game_config.missing(s)), {game_config.PREFS})
+        now = game_config.read(s)
+        self.assertEqual((now["world_fov"], now["arms_fov"], now["pipboy_fov"]), (75.0, 55.0, 47.0))
+        self.assertEqual((now["mouse_accel_off"], now["skip_intro"], now["width"]), (False, False, None))
+        logged = []
+        changes = game_config.write(s, {"world_fov": 90, "arms_fov": 85, "mouse_accel_off": True, "skip_intro": True,
+                                        "width": 1920}, logged.append)
+        self.assertIn("Width: not changed, FalloutPrefs.ini does not exist yet; start the game once", logged)
+        ini = BethesdaIni(game_config.ini_file(s))
+        self.assertEqual(ini.get("Display", "fDefaultWorldFOV"), "90.0000")
+        self.assertEqual(ini.get("Controls", "fForegroundMouseMult"), "0")
+        self.assertEqual(ini.get("General", "SIntroSequence"), "")
+        self.assertEqual(ini.get("General", "SMainMenuMovieIntro"), "")
+        self.assertEqual(len(changes), 6, "two mouse lines were already 0")
+        after = game_config.read(s)
+        self.assertEqual((after["world_fov"], after["mouse_accel_off"], after["skip_intro"]), (90.0, True, True))
+        # Turning a toggle off restores the game's own values; a line the default lacks goes away
+        game_config.write(s, {"mouse_accel_off": False, "skip_intro": False}, logged.append)
+        ini = BethesdaIni(game_config.ini_file(s))
+        self.assertEqual(ini.get("Controls", "fForegroundMouseMult"), "1.0000")
+        self.assertEqual(ini.get("General", "SIntroSequence"), "Bethesda ESRB Logo.bik")
+        self.assertIsNone(ini.get("General", "SMainMenuMovieIntro"))
+        self.assertEqual(game_config.game_defaults(s)["arms_fov"], 55.0)
+        # FalloutPrefs.ini once the game made it
+        prefs = game_config.prefs_file(s)
+        prefs.write_bytes(b"[Display]\r\niSize W=1280\r\niSize H=720\r\nbFull Screen=1\r\niPresentInterval=1\r\n")
+        game_config.write(s, {"width": 2560, "height": 1440, "fullscreen": False, "vsync": False}, logged.append)
+        self.assertEqual(prefs.read_bytes(), b"[Display]\r\niSize W=2560\r\niSize H=1440\r\nbFull Screen=0\r\niPresentInterval=0\r\n")
+        self.assertTrue(prefs.with_name("FalloutPrefs.ini.flm-backup").is_file())
+        with self.assertRaises(ValueError):
+            game_config.write(s, {"world_fov": 200}, logged.append)
+
+    def test_game_running_from_proc(self):
+        proc = self.root / "proc"
+        (proc / "123").mkdir(parents=True)
+        (proc / "123/cmdline").write_bytes(b"/usr/bin/wine\0Z:\\games\\Fallout 3 goty\\Fallout3.exe\0")
+        (proc / "self").mkdir()
+        self.assertTrue(game_config.game_running(FALLOUT3, proc))
+        (proc / "123/cmdline").write_bytes(b"/usr/bin/kate\0Fallout.ini\0")
+        self.assertFalse(game_config.game_running(FALLOUT3, proc))
 
     def test_plugin_order_and_checks(self):
         data = self.game_dir / "Data"

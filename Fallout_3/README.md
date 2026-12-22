@@ -65,6 +65,25 @@ The Plugins page sets the active plugins and the load order. Fallout 3 takes the
 
 Mod Manager Download on Nexus works once you add your API key and press "Handle Mod Manager Download links" on the Settings page. Free accounts work: the key and expiry in the link are what let a mod manager download without Premium.
 
+## Game settings
+
+The Config page sets what Fallout 3 keeps in its own ini files, so you do not need the old Windows launcher for them:
+
+| Setting | File and line | Notes |
+|---|---|---|
+| World FOV | `Fallout.ini` `[Display] fDefaultWorldFOV` | 75 is the game's own; around 90 suits 16:9 |
+| Arms and weapon FOV | `Fallout.ini` `[Display] fDefault1stPersonFOV` | Raise it with the world FOV if a big weapon clips at the edge |
+| Pip-Boy FOV | `Fallout.ini` `[Display] fPipboy1stPersonFOV` | Lower is closer, so a bigger screen |
+| Resolution, full screen, v-sync | `FalloutPrefs.ini` `[Display] iSize W`, `iSize H`, `bFull Screen`, `iPresentInterval` | The game makes this file on its first start |
+| Mouse acceleration off | `Fallout.ini` `[Controls] fForegroundMouse*` | All four set to 0 |
+| Skip the logo videos | `Fallout.ini` `[General] SIntroSequence`, `SMainMenuMovieIntro` | The new game intro still plays |
+
+Close the game before you save: it writes its settings back when it exits, and so does fo3_linux's fast exit. The page refuses to save while it sees the game running. Game defaults fills in this copy's own values from `Fallout_default.ini`; turning a toggle off puts back the game's own lines. The first change to each file keeps the original as `.flm-backup` beside it.
+
+The FOV lines are the ones players report working in Fallout 3. Some report the FOV going back to 75 after loading a save in Bethesda games; if that happens here, say so and fo3_linux can set it on load instead.
+
+From a terminal: `--cli config` lists them, `--cli config world_fov=90 arms_fov=80 skip_intro=on` sets them.
+
 ## Troubleshooting
 
 - **The Anniversary Patcher says invalid executable.** The exe is not the current store build. Verify the game files in Steam (Properties, Installed Files) or GOG, then run the step again.
