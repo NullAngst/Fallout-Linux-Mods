@@ -19,6 +19,7 @@ from flm_manager.games import FALLOUT3, resource
 from flm_manager.instance import Listener
 from flm_manager.mod_install import file_state, stage
 from flm_manager.library import unpack
+from flm_manager.config_page import ConfigPage
 from flm_manager.mods_page import ModsPage
 from flm_manager.plugins_page import PluginsPage
 from flm_manager.session import Session
@@ -104,11 +105,15 @@ class MainWindow(QMainWindow):
         self.setup_page = SetupPage()
         self.mods_page = ModsPage()
         self.plugins_page = PluginsPage(self.log)
+        self.config_page = ConfigPage(self.log)
         self.settings_page = SettingsPage(settings, self.log)
         self.tabs.addTab(self.setup_page, "SETUP")
         self.tabs.addTab(self.mods_page, "MODS")
         self.tabs.addTab(self.plugins_page, "PLUGINS")
+        self.tabs.addTab(self.config_page, "CONFIG")
         self.tabs.addTab(self.settings_page, "SETTINGS")
+        # The game may have started or closed since the page was filled
+        self.tabs.currentChanged.connect(lambda i: self.tabs.widget(i) is self.config_page and self.config_page.reload())
         split.addWidget(self.tabs)
         self.output = QPlainTextEdit()
         self.output.setObjectName("log")
@@ -234,6 +239,7 @@ class MainWindow(QMainWindow):
         self.setup_page.show_session(s, statuses)
         self.mods_page.show_session(s)
         self.plugins_page.show_session(s)
+        self.config_page.show_session(s)
         self.settings_page.show_session(s)
 
     # -- setup --

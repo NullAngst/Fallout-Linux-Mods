@@ -26,6 +26,7 @@ A checklist for every couple of months, so the tools keep working as FOSE, the p
 11. Heroic: check `GamesConfig/<app>.json` still holds `winePrefix` and `wineVersion` with `bin` and `type`, which `prefix.py` and `wine.py` read. Lutris: check games are still `.yml` files with `exe:` and `prefix:`.
 12. Run FLM-Manager on the Steam install, press Check again, play ten minutes, quit to the desktop, and read `fo3_linux.log`: the tick fix on (or left to Stewie's), 7 of 7 code sizes and 4 of 4 live tables, and "Fast exit: ending the process" at the end.
 13. Install one FOMOD mod and one plain mod, deploy, purge, and check the game folder is as it was.
+13.1. Config page: set the world FOV to 90 and skip intro on, start the game, load a save, and check the FOV holds after loading and the logos are gone. If a setting stopped working (a Fallout 3 update, or lStewieAl's Tweaks taking it over), fix its line in `game_config.py` and the table in `Fallout_3/README.md`.
 13.5. Certificates: the AppImage's Python was built on Ubuntu and does not know other distros' CA paths. `CA_BUNDLES` in `downloads.py` lists the known ones, with certifi (bundled by `build_appimage.sh`) as the fallback. Run `./FLM-Manager-x86_64.AppImage --cli nxm` or a FOSE fallback download on a non-Debian distro; a CERTIFICATE_VERIFY_FAILED means a path is missing from the list.
 14. The AppImage: the build workflow builds it on ubuntu-22.04 so it runs on older systems too. If GitHub retires that image, move to the oldest one left and note it here. Start the newest test build on a current distro and an older one.
 
@@ -34,3 +35,5 @@ A checklist for every couple of months, so the tools keep working as FOSE, the p
 - `manager/flm_manager/games.py` names the plugin's build path and ini; `CMakeLists.txt` and `Fallout_3/CMakeLists.txt` decide where it is built. Change both together.
 - `manager/flm_manager/known_mods.json` holds the mod notes; `Fallout_3/README.md` lists what it knows about.
 - `tools/package.sh` and the workflow's release step name the release files; the root README lists them.
+- `manager/flm_manager/game_config.py` holds the Config page's settings; `Fallout_3/README.md` has the same list as a table.
+- `CHANGELOG.md` follows Keep a Changelog 1.1.0: every change goes under `[Unreleased]` in Added, Changed, Fixed or Removed, and the heading becomes the version when it is released.

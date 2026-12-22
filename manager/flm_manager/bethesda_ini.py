@@ -85,6 +85,14 @@ class BethesdaIni:
         self.lines.insert(at, f"{key}={value}")
         return True
 
+    def remove(self, section: str, key: str) -> bool:
+        """Removes section/key. Returns True when the file changes."""
+        i = self._key_line(section, key)
+        if i is None:
+            return False
+        del self.lines[i]
+        return True
+
     def text(self) -> str:
         return self.newline.join(self.lines) + self.newline
 

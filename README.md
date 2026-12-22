@@ -8,7 +8,7 @@ Nothing here ships the games or anyone else's mods. You bring your own copy of t
 
 | Game | What it does | Set it up |
 |---|---|---|
-| **Fallout 3** (Steam native, Steam Flatpak, GOG through Heroic, Lutris or Bottles) | A one-click base setup: the game ini fixes, the Anniversary Patcher run for you, FOSE, our fo3_linux plugin against 60 FPS micro stutter, the game's archives stored uncompressed, a frame cap. Then a mod manager with FOMOD installers, load order and Nexus downloads | [Fallout_3](Fallout_3/) |
+| **Fallout 3** (Steam native, Steam Flatpak, GOG through Heroic, Lutris or Bottles) | A one-click base setup: the game ini fixes, the Anniversary Patcher run for you, FOSE, our fo3_linux plugin against 60 FPS micro stutter, the game's archives stored uncompressed, a frame cap. Then a mod manager with FOMOD installers, load order and Nexus downloads, and a Config page for FOV, resolution, mouse acceleration and intro videos | [Fallout_3](Fallout_3/) |
 | **Fallout: New Vegas** | Planned, once Fallout 3 is done and tested | [Fallout_3/PLAN.md](Fallout_3/PLAN.md) |
 | **Tale of Two Wastelands** | Planned after New Vegas: we will not rebuild it, only make installing and running it easier | [Fallout_3/PLAN.md](Fallout_3/PLAN.md) |
 
@@ -54,7 +54,7 @@ Everything cross-compiles on Linux. No Windows machine or Visual Studio is neede
 5. `cd manager && python3 -m flm_manager`, to run FLM-Manager from the checkout. It uses the plugin you just built.
 6. `bash manager/build_appimage.sh dev dist` builds the AppImage.
 
-The tests run without the game: `python3 manager/tests/test_core.py`, and the two C++ ones in [maintenance.md](maintenance.md). [maintenance.md](maintenance.md) has the regular checks, [changes.md](changes.md) the history.
+The tests run without the game: `python3 manager/tests/test_core.py`, and the two C++ ones in [maintenance.md](maintenance.md). [maintenance.md](maintenance.md) has the regular checks, [CHANGELOG.md](CHANGELOG.md) the history.
 
 ### Making a release
 
@@ -67,7 +67,9 @@ GitHub Actions builds the release files. It never builds on a tag push; you star
 
 The workflow builds from that tag and attaches `FLM-Manager-x86_64.AppImage` and `fo3_linux.zip` to the release. Run it on a branch and it stops with an error; run it on a tag with no release and it tells you to make the release first. Rerunning on the same tag replaces the files.
 
-Versions bump the minor number every release: v1.1.0, v1.2.0, v1.3.0. No patch releases.
+Versions bump the minor number every release: v1.1.0, v1.2.0, v1.3.0. After x.9.0 comes the next major (v1.9.0 to v2.0.0). No patch releases.
+
+Before tagging, rename the `[Unreleased]` heading in [CHANGELOG.md](CHANGELOG.md) to the new version and date, add an empty `[Unreleased]` above it, and update the compare links at the bottom.
 
 ## License
 

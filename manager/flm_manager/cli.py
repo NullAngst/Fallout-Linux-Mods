@@ -12,6 +12,7 @@
     flm-manager plugins [-g GAME_FOLDER] [--sort]
     flm-manager nxm URL [-g GAME_FOLDER]
     flm-manager register-nxm
+    flm-manager config  [-g GAME_FOLDER] [KEY=VALUE ...]   show or change FOV, display, mouse and startup settings
 
 From the AppImage: ./FLM-Manager-x86_64.AppImage --cli status
 From source:       cd manager && python3 -m flm_manager --cli status
@@ -23,7 +24,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from flm_manager import components, finder, known_mods, mod_folder, nexus, plugins
+from flm_manager import components, finder, game_config, known_mods, mod_folder, nexus, plugins
 from flm_manager.games import FALLOUT3, Game
 from flm_manager.mod_install import install_archive
 from flm_manager.session import Session
@@ -83,6 +84,9 @@ def main(argv: list[str]) -> int:
     p.add_argument("path", nargs="?")
     p = sub.add_parser("available")
     p.add_argument("-g", "--game")
+    p = sub.add_parser("config")
+    p.add_argument("-g", "--game")
+    p.add_argument("set", nargs="*", metavar="KEY=VALUE", help="e.g. world_fov=90 skip_intro=on")
     a = ap.parse_args(argv)
 
     settings = Settings.load()
@@ -149,6 +153,37 @@ def main(argv: list[str]) -> int:
         for e in mod_folder.scan(folder):
             mark = "x" if e.path.name in installed else " "
             print(f"[{mark}] {e.path.name}{'/' if e.is_folder else ''}" + (f"  (Nexus {e.nexus_id})" if e.nexus_id else ""))
+        return 0
+    if a.cmd == "config":
+        if a.set:
+            values: dict[str, float | bool] = {}
+            for item in a.set:
+                key, _, text = item.partition("=")
+                try:
+                    st = game_config.by_key(key.strip())
+                except KeyError:
+                    sys.exit(f"error: no setting {key}; known: {', '.join(x.key for x in game_config.SETTINGS)}")
+                text = text.strip().lower()
+                if st.kind == "toggle":
+                    if text not in ("on", "off", "1", "0", "yes", "no", "true", "false"):
+                        sys.exit(f"error: {key} takes on or off")
+                    values[st.key] = text in ("on", "1", "yes", "true")
+                else:
+                    try:
+                        values[st.key] = float(text)
+                    except ValueError:
+                        sys.exit(f"error: {key} takes a number")
+            try:
+                game_config.write(s, values, print)
+            except (RuntimeError, ValueError) as e:
+                sys.exit(f"error: {e}")
+        current = game_config.read(s)
+        blocked = game_config.missing(s)
+        for st in game_config.SETTINGS:
+            v = current[st.key]
+            shown = "?" if v is None else ("on" if v is True else "off" if v is False else f"{v:g}")
+            note = f"  ({blocked[st.file]})" if st.file in blocked else ""
+            print(f"  {st.key:16} {shown:6} {st.title}{note}")
         return 0
     if a.cmd == "list":
         for i, m in enumerate(s.library.mods):
