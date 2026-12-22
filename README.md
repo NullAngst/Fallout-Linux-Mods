@@ -60,16 +60,15 @@ The tests run without the game: `python3 manager/tests/test_core.py`, and the tw
 
 GitHub Actions builds the release files. It never builds on a tag push; you start it by hand on a tag you made.
 
-1. Go to Releases and click Draft a new release.
-2. Create a new tag there, like `v1.2.0`, fill in the notes, and publish the release.
+1. In [CHANGELOG.md](CHANGELOG.md), add the version to the newest entry's header: `## 2027.01.05 - v1.2.0 - description`.
+2. Go to Releases and click Draft a new release.
+2.5. Create a new tag there with that version, like `v1.2.0`. Set the title to the header without the date (`v1.2.0 - description`), paste everything under that header as the notes, plus any entries without a version below it down to the previous version, headers included. Publish the release.
 3. Go to Actions and click the build workflow.
 4. Click Run workflow, pick that tag under "Use workflow from", and run it.
 
 The workflow builds from that tag and attaches `FLM-Manager-x86_64.AppImage` and `fo3_linux.zip` to the release. Run it on a branch and it stops with an error; run it on a tag with no release and it tells you to make the release first. Rerunning on the same tag replaces the files.
 
 Versions bump the minor number every release: v1.1.0, v1.2.0, v1.3.0. After x.9.0 comes the next major (v1.9.0 to v2.0.0). No patch releases.
-
-Before tagging, rename the `[Unreleased]` heading in [CHANGELOG.md](CHANGELOG.md) to the new version and date, add an empty `[Unreleased]` above it, and update the compare links at the bottom.
 
 ## License
 

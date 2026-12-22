@@ -36,4 +36,4 @@ A checklist for every couple of months, so the tools keep working as FOSE, the p
 - `manager/flm_manager/known_mods.json` holds the mod notes; `Fallout_3/README.md` lists what it knows about.
 - `tools/package.sh` and the workflow's release step name the release files; the root README lists them.
 - `manager/flm_manager/game_config.py` holds the Config page's settings; `Fallout_3/README.md` has the same list as a table.
-- `CHANGELOG.md` follows Keep a Changelog 1.1.0: every change goes under `[Unreleased]` in Added, Changed, Fixed or Removed, and the heading becomes the version when it is released.
+- `CHANGELOG.md` follows Better Changelogs (https://github.com/NullAngst/Better_Changelogs): every update gets its own dated entry, newest first, with a flat list and a `Why:` line. Only an update that is a build gets a version in its header, the same as its git tag.
