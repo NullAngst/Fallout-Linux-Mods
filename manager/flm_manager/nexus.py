@@ -14,17 +14,16 @@ in ~/.config/flm-manager/settings.json, readable by the user only.
 
 from __future__ import annotations
 
-import os
 import re
 import shutil
 import subprocess
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 from flm_manager import downloads, sources
 from flm_manager.appimage_env import clean_environment
+from flm_manager.own_command import applications_folder, own_command
 from flm_manager.version import __version__
 
 DESKTOP_FILE = "flm-manager-nxm.desktop"
@@ -110,15 +109,12 @@ def download(api_key: str, link: NxmLink, folder: Path, progress=None) -> tuple[
 
 def handler_command() -> str:
     """How the desktop should start this app for an nxm link."""
-    appimage = os.environ.get("APPIMAGE")
-    if appimage:
-        return f'"{appimage}" --nxm %u'
-    return f'"{sys.executable}" -m flm_manager --nxm %u'
+    return own_command("--nxm", "%u")
 
 
 def register_handler() -> str:
     """Makes this app the desktop's handler for nxm:// links. Returns what was done, for the log."""
-    apps = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local/share") / "applications"
+    apps = applications_folder()
     apps.mkdir(parents=True, exist_ok=True)
     (apps / DESKTOP_FILE).write_text(
         "[Desktop Entry]\n"

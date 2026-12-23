@@ -19,7 +19,7 @@ Steam native first, then Steam Flatpak and GOG through Heroic. Epic if someone h
 9. Raise the frame cap to 120 with NVTF in, and check the physics (throw something, walk into cans).
 10. ESM Fixes through the MPI installer: note what is in the installer's archive (command line, window or both), and that the fixed masters load.
 11. YUP and Unofficial Patch NVSE Plus from archives, deploy, and a new game starts.
-12. Config page: set the world FOV to 90, load a save, and check it holds. The same with JIP LN's `FalloutCustom.ini` in place.
+12. Game settings page: set the world FOV to 90, load a save, and check it holds. The same with JIP LN's `FalloutCustom.ini` in place.
 13. Purge: the game folder matches a fresh verify, apart from the patched exe and the archives.
 
 ## Next for New Vegas
@@ -27,6 +27,7 @@ Steam native first, then Steam Flatpak and GOG through Heroic. Epic if someone h
 - The sound effects. FNV BSA Decompressor re-encodes some that the game fails to play. Find out if the Ogg library mods for xNVSE fix that at the source; if they do, recommend one of those. If not, FNV BSA Decompressor ships as an `.mpi` too, and SulfurNitride's installer has been tested with it, so the step could offer to run that in place of ours.
 - lStewieAl's Tweaks: confirm its Nexus id and link the page directly, not a search.
 - Profiles: separate mod lists and load orders.
+- NVForever's checks are in [Forever_Builds/PLAN.md](../Forever_Builds/PLAN.md).
 
 ## Tale of Two Wastelands
 

@@ -163,6 +163,12 @@ class Library:
         self.mods.insert(j, self.mods.pop(i))
         self.save()
 
+    def reorder(self, ids: list[str]) -> None:
+        """Puts the mods in this order. Any it does not name keep their place at the end."""
+        place = {mod_id: i for i, mod_id in enumerate(ids)}
+        self.mods.sort(key=lambda m: place.get(m.id, len(place)))
+        self.save()
+
     def set_enabled(self, mod_id: str, enabled: bool) -> None:
         mod = self.get(mod_id)
         if mod:

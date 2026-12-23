@@ -1,4 +1,4 @@
-"""The Settings page: the mod folder, Nexus access, how the base setup behaves, the Wine prefix, and fo3_linux's own options.
+"""The Settings page: how the window looks, the mod folder, Nexus access, how the base setup behaves, the Wine prefix, and fo3_linux's own options.
 
 The mod folder, frame cap, ini fixes and prefix are the current game's; the
 rest is shared. fo3_linux's box is only there for a game that has a plugin
@@ -11,16 +11,16 @@ from pathlib import Path
 
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (
-    QCheckBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
+    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QSpinBox, QVBoxLayout, QWidget,
 )
 
-from flm_manager import ini_fixes, nexus, sources
+from flm_manager import ini_fixes, nexus, sources, theme
 from flm_manager.bethesda_ini import BethesdaIni
 from flm_manager.prefix import drive_c_in
 from flm_manager.session import Session
 from flm_manager.settings import Settings
-from flm_manager.setup_page import open_url
 from flm_manager.steps.our_plugin import installed_file
+from flm_manager.widgets import Section, help_text, mark, open_url, restyle
 
 # fo3_linux.ini options the form shows: section, key, label
 OUR_OPTIONS = (
@@ -32,15 +32,9 @@ OUR_OPTIONS = (
 )
 
 
-def _help(text: str = "") -> QLabel:
-    label = QLabel(text)
-    label.setWordWrap(True)
-    label.setProperty("role", "help")
-    return label
-
-
 class SettingsPage(QWidget):
     changed = pyqtSignal()
+    look_changed = pyqtSignal()
     open_folder = pyqtSignal(Path)
     check_key_requested = pyqtSignal(str)
 
@@ -50,19 +44,20 @@ class SettingsPage(QWidget):
         self.log = log
         self.session: Session | None = None
         outer = QVBoxLayout(self)
+        outer.setContentsMargins(16, 0, 16, 10)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         body = QWidget()
         col = QVBoxLayout(body)
-        for box in (self._mod_folder_box(), self._nexus_box(), self._base_box(), self._prefix_box(), self._plugin_box(), self._places_box()):
+        col.setContentsMargins(0, 0, 12, 0)
+        for box in (self._look_box(), self._mod_folder_box(), self._nexus_box(), self._base_box(), self._prefix_box(), self._plugin_box(), self._places_box()):
             col.addWidget(box)
         col.addStretch(1)
         scroll.setWidget(body)
         outer.addWidget(scroll, 1)
         row = QHBoxLayout()
         row.addStretch(1)
-        self.save_btn = QPushButton("Save settings")
-        self.save_btn.setProperty("primary", True)
+        self.save_btn = mark(QPushButton("Save settings"), primary=True)
         self.save_btn.clicked.connect(self.save)
         row.addWidget(self.save_btn)
         outer.addLayout(row)
@@ -82,10 +77,28 @@ class SettingsPage(QWidget):
         if name:
             field.setText(name)
 
-    def _mod_folder_box(self) -> QGroupBox:
-        self.folder_box = QGroupBox("Your mod folder")
-        col = QVBoxLayout(self.folder_box)
-        self.folder_help = _help()
+    def _look_box(self) -> Section:
+        box = Section("Look")
+        row = QHBoxLayout(box.inner)
+        row.setContentsMargins(0, 0, 0, 0)
+        self.look = QComboBox()
+        for key, label in theme.LABELS.items():
+            self.look.addItem(label, key)
+        self.look.setCurrentIndex(max(0, self.look.findData(self.settings.look)))
+        self.look.currentIndexChanged.connect(self._look)
+        row.addWidget(self.look)
+        row.addStretch(1)
+        return box
+
+    def _look(self) -> None:
+        self.settings.look = self.look.currentData()
+        self.settings.save()
+        self.look_changed.emit()
+
+    def _mod_folder_box(self) -> Section:
+        self.folder_box = Section("Your mod folder")
+        col = self.folder_box.column()
+        self.folder_help = help_text()
         col.addWidget(self.folder_help)
         self.mod_folder = QLineEdit()
         self.mod_folder.setPlaceholderText("Not set")
@@ -96,9 +109,10 @@ class SettingsPage(QWidget):
         col.addLayout(row)
         return self.folder_box
 
-    def _nexus_box(self) -> QGroupBox:
-        box = QGroupBox("Nexus Mods")
-        form = QFormLayout(box)
+    def _nexus_box(self) -> Section:
+        box = Section("Nexus Mods")
+        form = QFormLayout(box.inner)
+        form.setContentsMargins(0, 0, 0, 0)
         self.key = QLineEdit(self.settings.nexus_api_key)
         self.key.setEchoMode(QLineEdit.EchoMode.Password)
         self.key.setPlaceholderText("Your personal API key from your Nexus account")
@@ -124,12 +138,14 @@ class SettingsPage(QWidget):
         form.addRow("", self.key_state)
         return box
 
-    def _base_box(self) -> QGroupBox:
-        box = QGroupBox("Base setup")
-        form = QFormLayout(box)
+    def _base_box(self) -> Section:
+        box = Section("Base setup")
+        form = QFormLayout(box.inner)
+        form.setContentsMargins(0, 0, 0, 0)
         self.cap = QSpinBox()
         self.cap.setRange(0, 360)
         self.cap.setSuffix(" FPS")
+        self.cap.setMaximumWidth(160)
         self.cap.setSpecialValueText("No cap")
         form.addRow("Frame cap", self.cap)
         self.keep = QCheckBox("Keep the original archives when decompressing (uses a few GB, and Undo needs them)")
@@ -143,31 +159,32 @@ class SettingsPage(QWidget):
             form.addRow("Ini fixes" if i == 0 else "", fix_box)
         return box
 
-    def _prefix_box(self) -> QGroupBox:
-        box = QGroupBox("Wine prefix")
-        col = QVBoxLayout(box)
-        self.prefix_help = _help("Found by itself for Steam, Heroic, Lutris and Bottles. Set it only if the line under the game's "
-                                 "folder says it was not found, or names the wrong one: the folder that holds drive_c, or Steam's compatdata folder for the game.")
+    def _prefix_box(self) -> Section:
+        box = Section("Wine prefix")
+        col = box.column()
+        self.prefix_help = help_text("Found by itself for Steam, Heroic, Lutris and Bottles. Set it only if the right pane says it was not found, or "
+                                     "names the wrong one: the folder that holds drive_c, or Steam's compatdata folder for the game.")
         col.addWidget(self.prefix_help)
         self.prefix = QLineEdit()
         col.addLayout(self._folder_row(self.prefix, "Pick the Wine prefix this game runs in", "~"))
         return box
 
-    def _plugin_box(self) -> QGroupBox:
-        self.plugin_box = QGroupBox("fo3_linux plugin (takes effect next time the game starts)")
-        col = QVBoxLayout(self.plugin_box)
+    def _plugin_box(self) -> Section:
+        self.plugin_box = Section("fo3_linux plugin (takes effect next time the game starts)")
+        col = self.plugin_box.column()
         self.our_boxes = {}
         for section, key, label in OUR_OPTIONS:
             option = QCheckBox(label)
             self.our_boxes[(section, key)] = option
             col.addWidget(option)
-        self.our_state = _help()
+        self.our_state = help_text()
         col.addWidget(self.our_state)
         return self.plugin_box
 
-    def _places_box(self) -> QGroupBox:
-        box = QGroupBox("Folders")
-        row = QHBoxLayout(box)
+    def _places_box(self) -> Section:
+        box = Section("Folders")
+        row = QHBoxLayout(box.inner)
+        row.setContentsMargins(0, 0, 0, 0)
         for label, fn in (("Game", lambda: self.session.game_dir), ("Ini and saves", lambda: self.session.folders.my_games),
                           ("Mod library", lambda: self.session.library.dir), ("Logs", lambda: self.session.library.dir / "logs")):
             b = QPushButton(label)
@@ -191,7 +208,7 @@ class SettingsPage(QWidget):
         if not s:
             return
         mine = self.settings.of(s.game.key)
-        self.folder_box.setTitle(f"Your {s.game.title} mod folder")
+        self.folder_box.heading.setText(f"Your {s.game.title} mod folder")
         self.folder_help.setText(f"The folder you download {s.game.title} mods into, for example {s.game.mod_folder_example}. Keep the "
                                  "archives there as downloaded (zip, 7z or rar); FLM-Manager unpacks its own copy when it installs one. "
                                  f"The Setup page finds the patchers and {s.game.se_name} here, and the Mods page lists everything in it.")
@@ -212,9 +229,7 @@ class SettingsPage(QWidget):
 
     def show_key_state(self, text: str, ok: bool) -> None:
         self.key_state.setText(text)
-        self.key_state.setProperty("status", "good" if ok else "bad")
-        self.key_state.style().unpolish(self.key_state)
-        self.key_state.style().polish(self.key_state)
+        restyle(self.key_state, status="good" if ok else "bad")
 
     # -- actions --
 

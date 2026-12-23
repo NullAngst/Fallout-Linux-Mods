@@ -4,7 +4,8 @@
     flm-manager status
     flm-manager setup   [--steps ini_fixes,fose,...] [--archive STEP=FILE ...]
     flm-manager undo STEP
-    flm-manager play
+    flm-manager play [-b forever] [--wait]
+    flm-manager forever [ACTION]         NVForever or F3Forever beside the original; see below
     flm-manager mod-folder [PATH]        show or set the folder your downloaded mod archives are kept in
     flm-manager available                what is in that folder, and whether it is installed
     flm-manager recommended [--install]  the mods worth adding, and install the ones in your mod folder
@@ -18,6 +19,15 @@
     flm-manager prefix  [PATH | --clear] show or set the Wine prefix by hand
     flm-manager nxm URL
     flm-manager register-nxm
+
+    flm-manager forever                  what is installed, and which mods it uses
+    flm-manager forever get [VERSION]    install it, or update it to the newest version (or the one named)
+    flm-manager forever versions [stable|nightly]
+    flm-manager forever on|off MOD_ID    a mod in this build only
+    flm-manager forever clone            clone the game again, after a setup step changed the original
+    flm-manager forever network [on|off] off unless you turn it on, for co-op
+    flm-manager forever shortcut         an entry in your application menu
+    flm-manager forever remove [--delete-saves]
 
 Every command but find and register-nxm works on one game: Fallout 3 unless
 you add "-t fnv" for New Vegas. "-g GAME_FOLDER" picks a copy, and by itself
@@ -36,6 +46,8 @@ from pathlib import Path
 from flm_manager import (
     components, finder, game_config, games, known_mods, launch, mod_folder, nexus, plugins, recommended, updates,
 )
+from flm_manager.forever import holds, releases, shortcuts
+from flm_manager.forever.build import Build
 from flm_manager.games import FALLOUT3, GAMES, Game
 from flm_manager.mod_install import install_archive
 from flm_manager.session import Session
@@ -89,8 +101,17 @@ def _parser() -> argparse.ArgumentParser:
 
     sub.add_parser("find")
     sub.add_parser("register-nxm")
-    for name in ("status", "list", "deploy", "purge", "available", "play", "updates"):
+    for name in ("status", "list", "deploy", "purge", "available", "updates"):
         add(name)
+    p = add("play")
+    p.add_argument("-b", "--build", choices=("original", "forever"), default="original")
+    p.add_argument("--wait", action="store_true", help="return when the game ends (the Forever build only)")
+    p.add_argument("rest", nargs="*", help=argparse.SUPPRESS)      # Steam's %command%, not needed
+    p = add("forever")
+    p.add_argument("action", nargs="?", default="status",
+                   choices=("status", "get", "versions", "on", "off", "clone", "network", "shortcut", "remove"))
+    p.add_argument("value", nargs="?")
+    p.add_argument("--delete-saves", action="store_true", help="with remove: also its saves and settings")
     p = add("setup")
     p.add_argument("--steps", help="comma separated; default: every step on by default")
     p.add_argument("--archive", action="append", default=[], metavar="STEP=FILE", help="a step's download, when it is not in your mod folder")
@@ -191,6 +212,77 @@ def _config(s: Session, items: list[str]) -> None:
         print(f"  {st.key:16} {shown:6} {st.title}{note}")
 
 
+def _find_release(b: Build, text: str) -> releases.Release:
+    """A version as listed (0.10.1, v0.10.1, nightly-20261223.1), or the newest of a channel."""
+    if text in releases.CHANNELS:
+        found = b.newest(text)
+        if not found:
+            _fail(f"{b.title} has no {text} release right now")
+        return found
+    channel = releases.NIGHTLY if text.startswith("nightly") else releases.STABLE
+    for r in releases.listing(b.project, channel):
+        if text.lstrip("v") == r.tag.lstrip("v"):
+            return r
+    _fail(f"no {channel} version {text}; see: flm-manager --cli forever versions {channel} -t {b.s.game.key}")
+    raise AssertionError
+
+
+def _forever(s: Session, a: argparse.Namespace) -> None:
+    b = Build(s)
+    if a.action == "versions":
+        channel = a.value or (b.channel if b.installed else releases.STABLE)
+        if channel not in releases.CHANNELS:
+            _fail("versions takes stable or nightly")
+        for r in releases.listing(b.project, channel):
+            print(f"  {'*' if r.tag == b.tag else ' '} {r.tag:22} {r.label}")
+        return
+    if a.action == "get":
+        b.get(print, _find_release(b, a.value) if a.value else None)
+        return
+    if a.action == "remove":
+        b.remove(print, a.delete_saves)
+        return
+    if a.action != "status" and not b.installed:
+        _fail(f"{b.title} is not installed; get it with: flm-manager --cli forever get -t {s.game.key}")
+    if a.action in ("on", "off"):
+        mod = s.library.get(a.value or "")
+        if not mod:
+            _fail(f"no mod {a.value}; see: flm-manager --cli list -t {s.game.key}")
+        if a.action == "on" and not holds.of(s.library.path(mod)).usable:
+            _fail(f"{mod.name} is only a DLL, which {b.title} never loads")
+        b.set_mod(mod.id, a.action == "on")
+    elif a.action == "clone":
+        b.clone_again(print)
+        b.write_lists()
+    elif a.action == "network":
+        if a.value not in (None, "on", "off"):
+            _fail("network takes on or off")
+        if a.value:
+            b.set_network(a.value == "on")
+    elif a.action == "shortcut":
+        shortcuts.add_menu_entry(b.project, print)
+        print(f"To make Steam's Play button start it, set this as the game's launch option in Steam:\n{shortcuts.steam_option(b.project)}")
+        return
+    if not b.installed:
+        print(f"{b.title}: not installed. Get it with: flm-manager --cli forever get -t {s.game.key}")
+        return
+    clone = b.clone
+    assert clone
+    try:
+        b.look_for_update(lambda _m: None)
+    except (OSError, ValueError) as e:
+        print(f"  (could not ask GitHub for updates: {e})")
+    print(f"{b.title} {releases.label(b.tag)} ({b.channel})" + (f", {releases.label(b.update_tag)} is out" if b.update_tag else ""))
+    print(f"  clone    {clone.path}" + ("  (shares its space with the original)" if clone.shared else ""))
+    if b.clone_is_stale():
+        print("  note     the original's files changed since it was cloned; clone it again to bring that over")
+    print(f"  network  {'on' if b.network else 'off'}")
+    print(f"  saves    {b.home}")
+    for m in s.library.mods:
+        h = holds.of(s.library.path(m))
+        print(f"  [{'x' if b.is_on(m) else ' '}] {m.id}  ({h.text}; {h.in_forever.lower()})")
+
+
 def _nxm(s: Session, url: str) -> None:
     key = s.settings.nexus_api_key
     if not key:
@@ -270,9 +362,17 @@ def main(argv: list[str]) -> int:
         if not step.undo or not step.can_undo(s):
             _fail(f"nothing to undo for {step.title}")
         step.undo(s, print)
+    elif a.cmd == "forever":
+        try:
+            _forever(s, a)
+        except (RuntimeError, OSError) as e:
+            _fail(str(e))
     elif a.cmd == "play":
         try:
-            launch.play(s.install, game, print)
+            if a.build == "forever":
+                Build(s).play(print, a.wait)
+            else:
+                launch.play(s.install, game, print)
         except RuntimeError as e:
             _fail(str(e))
     elif a.cmd == "install":

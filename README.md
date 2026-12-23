@@ -2,14 +2,17 @@
 
 Tools that turn your store copy of Fallout 3 or New Vegas into a patched, stable, moddable base on Linux, and a mod manager to build on top of it. An easier way into Tale of Two Wastelands comes next.
 
+It also installs [NVForever and F3Forever](Forever_Builds/), new engines that run both games without Wine, beside the original and locked in a sandbox.
+
 Nothing here ships the games or anyone else's mods. You bring your own copy of the game, and mods that do not allow redistribution are downloaded with your own Nexus account.
 
 ## What you get
 
 | Game | What it does | Set it up |
 |---|---|---|
-| **Fallout 3** (Steam native, Steam Flatpak, GOG through Heroic, Lutris or Bottles) | A one-click base setup: the game ini fixes, the Anniversary Patcher run for you, FOSE, our fo3_linux plugin against 60 FPS micro stutter, the game's archives stored uncompressed, a frame cap. Then a mod manager with FOMOD installers, load order and Nexus downloads, and a Config page for FOV, resolution, mouse acceleration and intro videos | [Fallout_3](Fallout_3/) |
-| **Fallout: New Vegas** (the same stores, and Epic through Heroic) | New, and not yet tried on a real copy. The same one-click setup: ini fixes, the 4GB Patcher's Linux build, xNVSE, uncompressed archives, a frame cap, optional ESM Fixes. Then the same mod manager and Config page | [Fallout_New_Vegas](Fallout_New_Vegas/) |
+| **Fallout 3** (Steam native, Steam Flatpak, GOG through Heroic, Lutris or Bottles) | A one-click base setup: the game ini fixes, the Anniversary Patcher run for you, FOSE, our fo3_linux plugin against 60 FPS micro stutter, the game's archives stored uncompressed, a frame cap. Then a mod manager with FOMOD installers, load order and Nexus downloads, and a page for FOV, resolution, mouse acceleration and intro videos | [Fallout_3](Fallout_3/) |
+| **Fallout: New Vegas** (the same stores, and Epic through Heroic) | New, and not yet tried on a real copy. The same one-click setup: ini fixes, the 4GB Patcher's Linux build, xNVSE, uncompressed archives, a frame cap, optional ESM Fixes. Then the same mod manager and settings | [Fallout_New_Vegas](Fallout_New_Vegas/) |
+| **NVForever and F3Forever** (beside either game) | A second build of the game on a new engine: its own clone of your files, your mods carried over, updates from GitHub, a sandbox with no network, and one button to take it out again | [Forever_Builds](Forever_Builds/) |
 | **Tale of Two Wastelands** | Planned: we will not rebuild it, only make installing and running it easier | [Fallout_New_Vegas/PLAN.md](Fallout_New_Vegas/PLAN.md) |
 
 ## Getting started
@@ -17,7 +20,7 @@ Nothing here ships the games or anyone else's mods. You bring your own copy of t
 1. Download `FLM-Manager-x86_64.AppImage` from the [releases page](https://github.com/NullAngst/Fallout-Linux-Mods/releases).
 2. Make it runnable: `chmod +x FLM-Manager-x86_64.AppImage`, or tick "Allow executing file as program" in its file properties.
 3. Start the game once from its store and quit at the main menu, so it writes its ini files.
-4. Run FLM-Manager and pick the game at the top left. It finds your copy, shows the base setup steps, and Go runs them. [Fallout_3/SETUP_GAME.md](Fallout_3/SETUP_GAME.md) and [Fallout_New_Vegas/SETUP_GAME.md](Fallout_New_Vegas/SETUP_GAME.md) walk through it, including the two downloads each game needs.
+4. Run FLM-Manager and pick Original under your game on the left. It finds your copy, shows the base setup steps, and Go runs them. [Fallout_3/SETUP_GAME.md](Fallout_3/SETUP_GAME.md) and [Fallout_New_Vegas/SETUP_GAME.md](Fallout_New_Vegas/SETUP_GAME.md) walk through it, including the two downloads each game needs.
 
 Now the game is patched, loads its script extender by itself, and the Mods page is ready for whatever you want on top.
 
@@ -27,10 +30,11 @@ Now the game is patched, loads its script extender by itself, and the Mods page 
 - Fallout 3 or New Vegas from Steam (native or Flatpak) or GOG (through Heroic, Lutris or Bottles), with the DLC if you have it.
 - Something that can run a Windows program for the patchers: Proton through Steam, protontricks, Wine, Heroic's Wine, or Bottles. Whatever already runs your game is enough. New Vegas's patcher has a Linux build and doesn't need this.
 - A free Nexus Mods account for the patchers and the mods you add.
+- For NVForever or F3Forever: bubblewrap, a Vulkan driver and glibc 2.39 or newer.
 
 ## Something wrong?
 
-[Fallout_3/README.md](Fallout_3/README.md) and [Fallout_New_Vegas/README.md](Fallout_New_Vegas/README.md) have troubleshooting sections. If that does not sort it, [open an issue](https://github.com/NullAngst/Fallout-Linux-Mods/issues) with the FLM-Manager output attached, and `fo3_linux.log` from the game folder for Fallout 3.
+[Fallout_3/README.md](Fallout_3/README.md), [Fallout_New_Vegas/README.md](Fallout_New_Vegas/README.md) and [Forever_Builds/README.md](Forever_Builds/README.md) have troubleshooting sections. If that does not sort it, [open an issue](https://github.com/NullAngst/Fallout-Linux-Mods/issues) with the FLM-Manager output attached, and `fo3_linux.log` from the game folder for Fallout 3.
 
 ## Credits
 
@@ -43,7 +47,9 @@ Now the game is patched, loads its script extender by itself, and the Mods page 
 - The xNVSE team: xNVSE, installed from your download or its GitHub releases.
 - carxt, lStewieAl and jazzisparis: New Vegas Tick Fix, which is why New Vegas needs no plugin of ours.
 - SulfurNitride: the Linux installer for `.mpi` packages, which the ESM Fixes step runs.
+- LootJunkieAzza and contributors: NVForever and F3Forever, installed from their own GitHub releases.
 - The Viva New Vegas guide, for what a New Vegas base needs today, and the Mod Organizer 2 and LOOT projects, whose source settles how each store's build keeps its files.
+- IBM Plex by IBM (SIL Open Font License), the window's typeface, in `manager/fonts`.
 - 7-Zip by Igor Pavlov (LGPL), bundled in the AppImage for 7z and rar archives.
 
 ## For contributors

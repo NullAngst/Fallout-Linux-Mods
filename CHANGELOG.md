@@ -2,7 +2,28 @@
 
 Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
 
-## 2026.12.23 - Fallout: New Vegas, and a review of everything else
+## 2026.12.23 - v0.7.0 - NVForever and F3Forever, and a new window
+
+* Added NVForever for New Vegas and F3Forever for Fallout 3: new engines that run the games without Wine, as a second build beside the original. The left side has a Play button for each. They have been started with their real releases, but not yet played on a real copy of either game.
+* Added a clone of the game for each Forever build, so the original is never changed. On btrfs and XFS it shares its disk space with the original.
+* Added carrying your mods over: both builds read the same installed mods. Which ones are on, and the load order, are each build's own. Mods that are only a DLL are marked as not used, since the engines never load one.
+* Added update checks for the Forever builds, stable or nightly, and a way back to any older version.
+* Added a sandbox for them with bubblewrap: no network unless you turn it on for co-op, no access to your files, and one folder to write in. They do not start without it.
+* Added "Remove and go back to the original", which deletes the Forever build and leaves the original as it was.
+* Added a Steam launch option and an application menu entry that start a Forever build. The launch option does not work with the Flatpak Steam.
+* Added `--cli forever` and `--cli play -b forever`.
+* Added dragging mods into order, and what a mod holds and which files it wins or loses when you select it.
+* Added a third look, Slate, which is the new default. Wasteland and Vault are still on the Settings page. If you had picked Vault, you keep it.
+* Changed the window to three panes: the builds on the left, the open one in the middle, details of what you select on the right.
+* Changed the Plugins page to Load order, and the Config page to Game settings.
+* Changed the Mods page to list your mod folder behind Install, with a line at the top when it holds something not installed yet.
+* Changed the Setup page to say in the list when a step still needs its download.
+* Changed the Mods page to say per mod whether it is in the game yet. One whose files are all overwritten by other mods says so.
+* Removed the Open library button. The library is under Settings, Folders, and each mod has Open its files.
+
+Why: NVForever and F3Forever run these games without Wine, and trying one should not cost you the setup you already have. Two builds of two games did not fit in the old tabs, so the window changed with it.
+
+## 2026.12.23 - v0.6.0 - Fallout: New Vegas, and a review of everything else
 
 * SECURITY: Fixed a mod's installer being able to write outside the mod library with a path like `../../`. Such a mod is refused now.
 * Added Fallout: New Vegas, picked at the top left: base setup, mods, load order, Config page and Nexus links, with its own library, mod folder, frame cap and ini fixes. It has not been run on a real copy yet.

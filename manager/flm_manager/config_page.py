@@ -1,16 +1,17 @@
-"""The Config page: FOV, display, mouse and startup settings in the game's own ini files."""
+"""The Game settings page: FOV, display, mouse and startup settings in the game's own ini files."""
 
 from __future__ import annotations
 
 from PyQt6.QtGui import QGuiApplication
 from PyQt6.QtWidgets import (
-    QCheckBox, QDoubleSpinBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSpinBox,
+    QCheckBox, QDoubleSpinBox, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSpinBox,
     QVBoxLayout, QWidget,
 )
 
 from flm_manager import game_config
 from flm_manager.game_config import INI, PREFS
 from flm_manager.session import Session
+from flm_manager.widgets import Section, help_text, mark
 
 
 class ConfigPage(QWidget):
@@ -24,17 +25,19 @@ class ConfigPage(QWidget):
         self.touched: set[str] = set()
         self._filling = False
         outer = QVBoxLayout(self)
-        intro = QLabel("Settings the game keeps in its own ini files. Close the game before saving: it writes its settings "
+        outer.setContentsMargins(16, 12, 16, 10)
+        intro = help_text("Settings the game keeps in its own ini files. Close the game before saving: it writes its settings "
                        "back when it exits. Game defaults fills in this copy's own values; nothing changes until you save.")
-        intro.setWordWrap(True)
         outer.addWidget(intro)
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         body = QWidget()
         col = QVBoxLayout(body)
+        col.setContentsMargins(0, 0, 12, 0)
         for group in game_config.GROUPS:
-            box = QGroupBox(group)
-            grid = QGridLayout(box)
+            box = Section(group)
+            grid = QGridLayout(box.inner)
+            grid.setContentsMargins(0, 0, 0, 0)
             grid.setColumnStretch(2, 1)
             grid.setColumnMinimumWidth(0, 150)
             row = 0
@@ -56,9 +59,7 @@ class ConfigPage(QWidget):
                     w.toggled.connect(lambda _v, k=st.key: self._touch(k))
                 else:
                     w.valueChanged.connect(lambda _v, k=st.key: self._touch(k))
-                hint = QLabel(st.help)
-                hint.setWordWrap(True)
-                hint.setProperty("role", "help")
+                hint = help_text(st.help)
                 grid.addWidget(hint, row, 2)
                 self.controls[st.key] = w
                 self.hints[st.key] = hint
@@ -71,17 +72,14 @@ class ConfigPage(QWidget):
         col.addStretch(1)
         scroll.setWidget(body)
         outer.addWidget(scroll, 1)
-        self.state = QLabel("")
-        self.state.setWordWrap(True)
-        self.state.setProperty("role", "help")
+        self.state = help_text()
         outer.addWidget(self.state)
         buttons = QHBoxLayout()
         self.defaults_btn = QPushButton("Game defaults")
         self.defaults_btn.clicked.connect(self._defaults)
         self.reload_btn = QPushButton("Reload")
         self.reload_btn.clicked.connect(self.reload)
-        self.save_btn = QPushButton("Save to the game's ini files")
-        self.save_btn.setProperty("primary", True)
+        self.save_btn = mark(QPushButton("Save to the game's ini files"), primary=True)
         self.save_btn.clicked.connect(self.save)
         buttons.addWidget(self.defaults_btn)
         buttons.addWidget(self.reload_btn)
