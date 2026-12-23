@@ -2,6 +2,14 @@
 
 Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
 
+## 2026.12.23 - v0.8.0 - Cut-off tabs, and old saves in F3Forever
+
+* Added a section to the Build page, and a line in the output when a Forever build starts, saying how many saves the original has and whether that engine can import them.
+* Fixed the last tab being cut off by scroll arrows with plenty of room beside it.
+* Fixed the README saying both Forever engines import the original's saves. NVForever does. F3Forever cannot read Fallout 3's saves yet, and its Import page says none were found.
+
+Why: The selected tab is bold and a pixel or two wider, and the row of tabs did not grow with it. The save import looked like a fault in finding the folder, so the app now says what is really going on.
+
 ## 2026.12.23 - v0.7.0 - NVForever and F3Forever, and a new window
 
 * Added NVForever for New Vegas and F3Forever for Fallout 3: new engines that run the games without Wine, as a second build beside the original. The left side has a Play button for each. They have been started with their real releases, but not yet played on a real copy of either game.

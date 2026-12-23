@@ -286,6 +286,17 @@ class BuildTest(Base):
         again.remove(quiet, delete_saves=True)
         self.assertFalse(again.dir.exists())
 
+    def test_says_what_becomes_of_old_saves(self):
+        b = self.get()
+        self.assertIn("No saves", b.old_saves)
+        saves = self.s.folders.my_games / "Saves"
+        saves.mkdir()
+        for n in ("Save 1.fos", "Save 2.FOS", "Save 2.nvse"):
+            (saves / n).write_text("x")
+        self.assertIn("has 2 saves. NVForever's Load page can import them", b.old_saves)
+        b.project = F3FOREVER
+        self.assertIn("cannot read", b.old_saves)
+
     def test_command_line(self):
         self._mods()
         self.get()

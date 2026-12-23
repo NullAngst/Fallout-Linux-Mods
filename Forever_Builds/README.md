@@ -82,7 +82,14 @@ Add it to the application menu, on the same page, makes an entry that works for 
 
 ## Your saves
 
-The Forever builds keep their own saves. To bring an old one over, use the import on the game's own Load page; it finds your original saves by itself. It's one way: the original can't read a Forever save.
+The Forever builds keep their own saves, and the original can't read them.
+
+Bringing an old save over depends on the engine:
+
+- **NVForever:** use Import on the game's own Load page. It finds your New Vegas saves by itself.
+- **F3Forever:** not yet. Import is there, but says it found no saves. It reads the file the way New Vegas writes it, and Fallout 3's saves are laid out differently at the top, so it drops every one. That has to be fixed in F3Forever. Your saves are untouched and still load in the original.
+
+The Build page says which applies, and how many saves the original has.
 
 ## Taking it out
 

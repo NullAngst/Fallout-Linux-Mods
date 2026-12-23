@@ -104,6 +104,10 @@ class MainWindow(QMainWindow):
         self.tabs = QTabBar()
         self.tabs.setDrawBase(False)
         self.tabs.setExpanding(False)
+        # The selected tab is bold and so a little wider, but Qt keeps the width it gave the
+        # whole row before. A pixel short was enough for scroll arrows on top of the last tab.
+        self.tabs.setUsesScrollButtons(False)
+        self.tabs.currentChanged.connect(lambda _i: self.tabs.updateGeometry())
         self.tabs.currentChanged.connect(self._tab_changed)
         self.working = mark(QLabel(""), role="small")
         line.addWidget(self.title)

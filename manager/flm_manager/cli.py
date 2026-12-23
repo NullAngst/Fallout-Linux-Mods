@@ -278,6 +278,7 @@ def _forever(s: Session, a: argparse.Namespace) -> None:
         print("  note     the original's files changed since it was cloned; clone it again to bring that over")
     print(f"  network  {'on' if b.network else 'off'}")
     print(f"  saves    {b.home}")
+    print(f"           {b.old_saves}")
     for m in s.library.mods:
         h = holds.of(s.library.path(m))
         print(f"  [{'x' if b.is_on(m) else ' '}] {m.id}  ({h.text}; {h.in_forever.lower()})")

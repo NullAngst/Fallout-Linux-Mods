@@ -289,6 +289,19 @@ class Build:
         folder = self.s.folders.my_games
         return next((folder / n for n in ("Saves", "saves") if (folder / n).is_dir()), None) if folder else None
 
+    @property
+    def old_saves(self) -> str:
+        """What becomes of the original's saves in this build, in a sentence or two."""
+        folder = self._old_saves()
+        count = sum(p.suffix.lower() == ".fos" for p in folder.iterdir()) if folder else 0
+        game = self.s.game.title
+        if not count:
+            return f"No saves of the original {game} were found."
+        have = f"The original has {count} save{'s' if count > 1 else ''}. "
+        if self.project.reads_old_saves:
+            return have + f"{self.title}'s Load page can import them. It reads them and cannot change them."
+        return have + f"{self.title} cannot read {game}'s own saves yet, so its Import finds none. They are untouched and still load in the original."
+
     def command(self, program: list[str] | None = None, env: dict[str, str] | None = None) -> list[str]:
         c = self.clone
         if not self.installed or not c:
@@ -312,6 +325,7 @@ class Build:
         with open(output, "w", encoding="utf-8", errors="replace") as sink:
             game = subprocess.Popen(self.command(), stdin=subprocess.DEVNULL, stdout=sink, stderr=subprocess.STDOUT,
                                     env=clean_environment(), start_new_session=True)
+        log(self.old_saves)
         log(f"Started {self.title}, sandboxed, network {'on' if self.network else 'off'}. Its output goes to {output}")
         try:
             code = game.wait(timeout=None if wait else STARTED_AFTER)
