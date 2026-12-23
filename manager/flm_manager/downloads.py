@@ -1,4 +1,4 @@
-"""Plain HTTPS downloads with progress, for FOSE, xNVSE and Nexus files.
+"""Plain HTTPS downloads with progress, for FOSE, xNVSE, the Forever engines and Nexus files.
 
 Certificates: the AppImage's Python was built on Ubuntu and looks for the
 certificate store where Ubuntu keeps it. Other distros keep it elsewhere
@@ -59,9 +59,13 @@ def request(url: str, headers: dict[str, str] | None = None) -> urllib.request.R
     return urllib.request.Request(url, headers=h)
 
 
-def get_json(url: str, headers: dict[str, str] | None = None, timeout: float = 20):
+def get_text(url: str, headers: dict[str, str] | None = None, timeout: float = 20) -> str:
     with urllib.request.urlopen(request(url, headers), timeout=timeout, context=ssl_context()) as r:
-        return json.loads(r.read().decode("utf-8", errors="replace"))
+        return r.read().decode("utf-8", errors="replace")
+
+
+def get_json(url: str, headers: dict[str, str] | None = None, timeout: float = 20):
+    return json.loads(get_text(url, headers, timeout))
 
 
 def fetch(url: str, dest: Path, progress: Callable[[int, int], None] | None = None,

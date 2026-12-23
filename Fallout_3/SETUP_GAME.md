@@ -14,11 +14,11 @@ This takes a store copy of Fallout 3 to the modded base: patched to 1.7.0.3, FOS
 
 1. Start Fallout 3 once from Steam, Heroic, Lutris or Bottles, let the launcher pick its video settings, start the game, and quit at the main menu. This creates `Fallout.ini` and the other files inside the game's Wine prefix.
 2. Run FLM-Manager. It looks in Steam, Steam Flatpak, Heroic, Lutris, Bottles and `~/Games`, and fills in the copy it finds. If it found none or the wrong one, press Browse and pick the folder holding `Fallout3.exe`.
-3. Check the line under the folder: it names the store, the exe version and the prefix it found. "prefix: not found" means step 1 has not happened yet.
+3. Check the right side: it names the store, the exe version and the Wine prefix it found. "Not found" beside the prefix means step 1 has not happened yet.
 4. Pick a folder for your Fallout 3 downloads and set it on the Settings page, under "Your mod folder". I use `~/Games/Fallout_Mods/Fallout_3`; any folder works.
-4.5. On the Setup page, press "Open the Nexus page" beside Fallout Anniversary Patcher and beside FOSE 1.3, and download the main file of each into that folder. Leave them as they came: zip, 7z and rar all work, no need to extract. The Setup page finds them by the Nexus id in the file name and shows the name beside the step. If you keep them elsewhere, or already extracted them, press "Pick the archive" and choose the archive, or any file inside the extracted folder. With the Nexus handler set up (Settings page), Mod Manager Download on those pages works too.
+4.5. On the Setup page, select Fallout Anniversary Patcher, press "Open the Nexus page" on the right, and download the main file into that folder. Do the same for FOSE 1.3. Leave them as they came: zip, 7z and rar all work, no need to extract. The Setup page finds them by the Nexus id in the file name and shows the name on the right. If you keep them elsewhere, or already extracted them, press "Pick the download" and choose the archive, or any file inside the extracted folder. With the Nexus handler set up (Settings page), Mod Manager Download on those pages works too.
 5. Leave the ticked steps as they are and press Go. The output shows each step. The patcher runs in the background; it takes a few seconds.
-5.5. If you plan to use the Updated Unofficial Fallout 3 Patch, tick the ESM Patcher step too, download it the same way from its Nexus page, pick the archive and press Go again. It opens its own window; both of its folders should be the game's `Data` folder, which the output names. FLM-Manager backs up the six master files to the library's `esm_originals` folder first and checks they changed afterwards.
+5.5. If you plan to use the Updated Unofficial Fallout 3 Patch, tick the ESM Patcher step too, download it the same way from its Nexus page and press Go again. It opens its own window; both of its folders should be the game's `Data` folder, which the output names. FLM-Manager backs up the six master files to the library's `esm_originals` folder first and checks they changed afterwards.
 6. Press "Check again". Every step you ran should say Done.
 7. Start the game from Steam, Heroic, Lutris or Bottles as usual. After the patcher, Fallout3.exe loads FOSE by itself, so nothing about how you start it changes. To confirm, open the console with the key under Esc and type `GetFOSEVersion`.
 
@@ -26,10 +26,10 @@ Now Fallout 3 is on 1.7.0.3 with FOSE, fo3_linux is smoothing the frame timing, 
 
 ## Adding mods
 
-1. On the Mods page, the top list is your mod folder. Tick what you want and press Install ticked. "Install archive" and "Install folder" take one from anywhere else, and you can drop archives on the list. Archives with a FOMOD installer open its wizard. "Open mod folder" opens your download folder, "Open library" the copies FLM-Manager installed.
-2. Tick or untick mods, and use Up and Down to decide which one wins when two ship the same file: lower wins.
-3. Press Deploy.
-4. On the Plugins page, check for red lines (missing masters), press Sort if you are unsure of the order, then Save.
+1. On the Mods page, press Install to list your mod folder. Tick what you want and press Install ticked. "An archive" and "A folder" take one from anywhere else, and you can drop archives on the page. Archives with a FOMOD installer open its wizard.
+2. Tick or untick mods, and drag them (or use Up and Down) to decide which one wins when two ship the same file: lower wins.
+3. Press Deploy. The Mods page says so when something you changed isn't in the game yet.
+4. On the Load order page, check for red lines (missing masters), press Sort if you are unsure of the order, then Save.
 
 The Setup page lists a few mods worth adding first, with their Nexus pages. The Updated Unofficial Fallout 3 Patch also needs Command Extender and ButcherPete's FOSE plugin, and a new game once it is in.
 
@@ -54,7 +54,7 @@ Everything the window does, the command line does too:
 
 ## Undoing it
 
-Every step has an Undo button once it's done, or `--cli undo STEP`. By hand:
+Select a step that's done and press Undo on the right, or `--cli undo STEP`. By hand:
 
 - Mods and FOSE and fo3_linux: Purge on the Mods page takes every deployed file out and puts back what they replaced.
 - The ini: `Fallout.ini.flm-backup` beside `Fallout.ini` is the file as it was before the first change.

@@ -8,7 +8,7 @@ Built and checked without the game: the plugin compiles clean with MinGW and exp
 
 Steam native first, then Steam Flatpak and GOG through Heroic.
 
-1. FLM-Manager finds the game and its prefix; the line under the folder names the right store and exe version (1.7.0.4 before patching).
+1. FLM-Manager finds the game and its prefix; the right side names the right store and exe version (1.7.0.4 before patching).
 2. Game ini fixes: `Fallout.ini` in the prefix has the five lines, `Fallout.ini.flm-backup` exists, `FLM - Invalidation.bsa` is first in `SArchiveList`. A texture replacer shows up in game.
 3. Anniversary Patcher: runs through protontricks (Steam), Heroic's Wine (GOG) and the system Wine; afterwards the Setup page says 1.7.0.3 and 4GB aware. Record which runner each store used.
 4. FOSE: `GetFOSEVersion` in the console answers. `fose.log` lists fo3_linux as loaded.

@@ -77,6 +77,27 @@ FNV_UIO = 57174                   # User Interface Organizer
 MPI_INSTALLER = 1657
 MPI_INSTALLER_HOME = "https://github.com/SulfurNitride/TTW_Linux_Installer"
 
+# NVForever and F3Forever, the engines the Forever builds run (GPL-3). Stable
+# releases come from the project's own repository, the daily nightlies from a
+# second one that holds nothing else.
+NVFOREVER_REPO = "LootJunkieAzza/NVForever"
+NVFOREVER_NIGHTLY_REPO = "LootJunkieAzza/NVForever-Nightly"
+F3FOREVER_REPO = "LootJunkieAzza/F3Forever"
+F3FOREVER_NIGHTLY_REPO = "LootJunkieAzza/F3Forever-Nightly"
+
+
+def github_releases_api(repo: str) -> str:
+    return f"https://api.github.com/repos/{repo}/releases?per_page=30"
+
+
+def github_releases_page(repo: str) -> str:
+    return f"https://github.com/{repo}/releases"
+
+
+def github_download(repo: str, tag: str, name: str) -> str:
+    return f"https://github.com/{repo}/releases/download/{tag}/{name}"
+
+
 # 7-Zip's own Linux build, bundled into the AppImage at build time
 SEVEN_ZIP_RELEASES_API = "https://api.github.com/repos/ip7z/7zip/releases/latest"
 

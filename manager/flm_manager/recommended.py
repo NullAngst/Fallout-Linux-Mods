@@ -60,7 +60,7 @@ FO3: tuple[Recommendation, ...] = (
     Recommendation("ActorCause Save Bloat Fix", "Stops a list the game never reads from swelling every save.",
                    sources.FO3_SAVE_BLOAT_FIX, plugin_or_file="Data/fose/plugins/ActorCauseSaveBloatFix.dll"),
     Recommendation("Fellout", "Clears the green haze: new lighting, sky and weather. With Broken Steel it also needs its "
-                   "Fellout-BrokenSteel.esp add-on active, which the Plugins page checks.",
+                   "Fellout-BrokenSteel.esp add-on active, which the Load order page checks.",
                    sources.FO3_FELLOUT, plugin_or_file="Data/Fellout-Full.esp"),
 )
 

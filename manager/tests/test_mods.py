@@ -283,7 +283,7 @@ class PlacesTest(Base):
             "nexus_api_key": "k", "theme": "vault", "frame_cap": 72, "keep_bsa_originals": False, "last_install": "/games/fo3",
             "ini_fixes": ["facegen"], "mod_folders": {"fo3": "/mods/fo3"}}))
         st = Settings.load()
-        self.assertEqual((st.nexus_api_key, st.theme, st.keep_bsa_originals), ("k", "vault", False))
+        self.assertEqual((st.nexus_api_key, st.look, st.keep_bsa_originals), ("k", "vault", False))
         mine = st.of("fo3")
         self.assertEqual((mine.frame_cap, mine.last_install, mine.ini_fixes, mine.mod_folder), (72, "/games/fo3", ["facegen"], "/mods/fo3"))
         self.assertEqual(st.of("fnv").frame_cap, 60)

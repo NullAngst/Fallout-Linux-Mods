@@ -93,11 +93,14 @@ def winners(lib: Library) -> dict[str, tuple[str, str, Path]]:
     return out
 
 
-def conflicts(lib: Library) -> dict[str, dict[str, list[str]]]:
-    """For each mod: files it wins ("wins": [...]) and files another mod takes from it ("loses": [...])."""
+def conflicts(lib: Library, on: set[str] | None = None) -> dict[str, dict[str, list[str]]]:
+    """For each mod: files it wins ("wins": [...]) and files another mod takes from it ("loses": [...]).
+
+    on is which mods to count, when not the ones enabled in the original.
+    """
     owners: dict[str, list[str]] = {}
     for mod in lib.mods:
-        if not mod.enabled or not lib.path(mod).is_dir():
+        if not (mod.enabled if on is None else mod.id in on) or not lib.path(mod).is_dir():
             continue
         base = lib.path(mod)
         for dirpath, _, files in os.walk(base):

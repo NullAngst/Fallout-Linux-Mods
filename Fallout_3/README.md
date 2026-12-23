@@ -44,7 +44,7 @@ The log is `fo3_linux.log` in the game folder. The last run's log is kept as `fo
 
 ### Settings
 
-`Data/fose/plugins/fo3_linux.ini`, or the fo3_linux box on FLM-Manager's Settings page. Changes take effect the next time the game starts.
+`Data/fose/plugins/fo3_linux.ini`, or the fo3_linux part of FLM-Manager's Settings page. Changes take effect the next time the game starts.
 
 | Setting | Default | What it does |
 |---|---|---|
@@ -57,21 +57,21 @@ The log is `fo3_linux.log` in the game folder. The last run's log is kept as `fo
 
 ## The mod manager
 
-Set the folder you keep your downloads in on the Settings page (mine is `~/Games/Fallout_Mods/Fallout_3`) and the top of the Mods page lists everything in it: archives as downloaded and folders already extracted. Tick and press Install ticked. Open mod folder and Open library open those folders in your file manager.
+Set the folder you keep your downloads in on the Settings page (mine is `~/Games/Fallout_Mods/Fallout_3`) and the Mods page says how many downloads in it aren't installed yet. Look and install lists them: archives as downloaded and folders already extracted. Tick and press Install ticked. Open mod folder, at the bottom left, opens the folder in your file manager.
 
-The Mods page installs archives (zip, 7z, rar) and extracted folders, runs FOMOD installers with their pictures and options, and keeps every mod in its own folder in a library outside the game. Deploy links the enabled ones into the game (copies them when the library sits on another drive), lower in the list winning conflicts, and backs up any game file a mod replaces. Purge puts the game folder back exactly as it was. Edits you make to a mod's ini in the game folder are kept on the next deploy.
+The Mods page installs archives (zip, 7z, rar) and extracted folders, runs FOMOD installers with their pictures and options, and keeps every mod in its own folder in a library outside the game. Deploy links the enabled ones into the game (copies them when the library sits on another drive), lower in the list winning conflicts. Drag a mod to move it. Any game file a mod replaces is backed up first. Purge puts the game folder back exactly as it was. Edits you make to a mod's ini in the game folder are kept on the next deploy.
 
-Installing a newer download of a mod you already have replaces it where it is in the list. Its old settings files are kept in the library's `old_settings/` folder when the new ones differ. Check for updates asks Nexus whether a newer file replaced the one you installed, using your API key; double-click a mod to open its page.
+Installing a newer download of a mod you already have replaces it where it is in the list. Its old settings files are kept in the library's `old_settings/` folder when the new ones differ. Check for updates asks Nexus whether a newer file replaced the one you installed, using your API key. Select a mod to see its version, what it holds and which files it wins or loses to others; its Nexus page and its files open from there.
 
 Paths are matched without regard to case, so a mod's `Textures/` lands in the game's `textures/` instead of making a second folder Wine would never see.
 
-The Plugins page sets the active plugins and the load order. Fallout 3 takes the order from the files' dates, masters first, so Save sets the dates and writes `plugins.txt`. The order is remembered, so a purge, or turning a mod off and on, puts its plugin back where it was. It flags a plugin whose masters are missing, inactive or load after it, which otherwise crashes the game at the menu with no message, and it knows a few mods by name (the New Vegas build of Fellout, which crashes Fallout 3; Fellout's Broken Steel add-on, which Fellout says is required with Broken Steel; leftover Stutter Remover and ArchiveInvalidation Invalidated files).
+The Load order page sets the active plugins and the load order. Fallout 3 takes the order from the files' dates, masters first, so Save sets the dates and writes `plugins.txt`. The order is remembered, so a purge, or turning a mod off and on, puts its plugin back where it was. It flags a plugin whose masters are missing, inactive or load after it, which otherwise crashes the game at the menu with no message, and it knows a few mods by name (the New Vegas build of Fellout, which crashes Fallout 3; Fellout's Broken Steel add-on, which Fellout says is required with Broken Steel; leftover Stutter Remover and ArchiveInvalidation Invalidated files).
 
 Mod Manager Download on Nexus works once you add your API key and press "Handle Mod Manager Download links" on the Settings page. Free accounts work: the key and expiry in the link are what let a mod manager download without Premium.
 
 ## Game settings
 
-The Config page sets what Fallout 3 keeps in its own ini files, so you do not need the old Windows launcher for them:
+The Game settings page sets what Fallout 3 keeps in its own ini files, so you do not need the old Windows launcher for them:
 
 | Setting | File and line | Notes |
 |---|---|---|
@@ -88,15 +88,19 @@ The FOV lines are the ones players report working in Fallout 3. Some report the 
 
 From a terminal: `--cli config` lists them, `--cli config world_fov=90 arms_fov=80 skip_intro=on` sets them.
 
+## F3Forever
+
+A new engine that runs Fallout 3 without Wine can sit beside this one, with your mods. [Forever_Builds/README.md](../Forever_Builds/README.md) covers it.
+
 ## Troubleshooting
 
 - **The Anniversary Patcher says invalid executable.** The exe is not the current store build. Verify the game files in Steam (Properties, Installed Files) or GOG, then run the step again.
 - **The patcher step says nothing can run Windows programs.** Install protontricks (`flatpak install flathub com.github.Matoking.protontricks` works for both Steam builds), or Wine, then try again.
 - **The patcher step prints a `flatpak override` command.** Flatpak protontricks cannot see the Steam library the game is in. Run the command it printed (or give it that folder in Flatseal), then press Go again. If Proton is installed, FLM-Manager has already tried that next.
 - **The output says "Could not translate the specified Unix filename".** Flatpak protontricks could not see the program's folder. FLM-Manager now runs the patchers from inside the game folder, which protontricks can see once it can see the game; if this still shows, run the `flatpak override` command the step prints.
-- **A step failed and the output says little.** The full output of each patcher run, Wine's chatter included, is in the library's `logs/` folder (Open library on the Mods page).
+- **A step failed and the output says little.** The full output of each patcher run, Wine's chatter included, is in the library's `logs/` folder (Settings, Folders, Logs).
 - **FOSE is installed but the game does not load it.** FOSE only works on 1.7.0.3. Check the Setup page says the exe is 1.7.0.3 and 4GB aware; if not, run the Anniversary Patcher step. Start the game with Fallout3.exe as usual: after the patcher it loads FOSE by itself.
-- **The game crashes at the main menu after adding mods.** Look at the Plugins page: a red line there is a missing or late master, the usual cause.
+- **The game crashes at the main menu after adding mods.** Look at the Load order page: a red line there is a missing or late master, the usual cause.
 - **Textures from a mod do not show.** Run the game ini fixes step; archive invalidation is what lets loose files win.
 - **fo3_linux.log says the fixes at fixed addresses stay off.** The game is not 1.7.0.3. The tick fix and fast exit still work; run the Anniversary Patcher for the rest.
 - **"prefix: not found" although the game has been started.** Set the Wine prefix by hand on the Settings page.

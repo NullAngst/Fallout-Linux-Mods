@@ -29,9 +29,10 @@ class GameSettings:
 @dataclass
 class Settings:
     nexus_api_key: str = ""
-    theme: str = "wasteland"            # wasteland (dark) or vault (light)
+    look: str = "slate"                 # slate, wasteland or vault (theme.py)
     keep_bsa_originals: bool = True
     game: str = "fo3"                   # game last shown in the window
+    build: str = "original"             # and which of its builds: original or forever
     games: dict[str, GameSettings] = field(default_factory=dict)
     prefixes: dict[str, str] = field(default_factory=dict)   # game folder -> Wine prefix set by hand
 
@@ -86,4 +87,7 @@ def _migrate(data: dict) -> dict:
         games["fo3"] = fo3
         for key, folder in (data.get("mod_folders") or {}).items():
             games.setdefault(key, GameSettings()).mod_folder = folder
-    return {**data, "games": games}
+    # Up to v0.6.0 the looks were wasteland, the one it started with, and vault.
+    # Only someone who picked vault has said which one they want.
+    look = data.get("look") or ("vault" if data.get("theme") == "vault" else "slate")
+    return {**data, "games": games, "look": look}

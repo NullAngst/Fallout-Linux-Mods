@@ -13,7 +13,9 @@ from pathlib import Path
 from flm_manager import sources
 
 
+TICKS = tuple(f"manager/icons/tick_{n}.png" for n in ("dark", "dark@2x", "light", "light@2x"))
 EPIC_DLL = "EOSSDK-Win32-Shipping.dll"
+FONTS = tuple(f"manager/fonts/{n}.ttf" for n in ("IBMPlexSans-Regular", "IBMPlexSans-Medium", "IBMPlexSans-SemiBold", "IBMPlexMono-Regular"))
 
 
 def resource(rel: str) -> Path:
@@ -183,7 +185,7 @@ def in_folder(folder: Path) -> Game | None:
 
 def bundled() -> list[str]:
     """Every repository file the app needs, for manager/build_appimage.sh to put in the AppImage."""
-    files = ["manager/flm-manager.png", "manager/flm_manager/known_mods.json"]
+    files = ["manager/flm-manager.png", "manager/flm_manager/known_mods.json", "manager/fonts/OFL.txt", *FONTS, *TICKS]
     for g in GAMES:
         files += [f for f in (g.our_plugin_build, g.our_plugin_default_ini) if f]
     return files

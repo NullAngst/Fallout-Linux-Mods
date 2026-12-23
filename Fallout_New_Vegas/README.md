@@ -7,7 +7,7 @@ This is the first version of it. The setup steps are tested on a fake copy of th
 ## Install
 
 1. Start the game once from Steam, Heroic, Lutris or Bottles and quit at the main menu, so it writes its ini files.
-2. Run FLM-Manager and pick Fallout: New Vegas at the top left.
+2. Run FLM-Manager and pick Original under New Vegas on the left.
 3. Download the 4GB Patcher and xNVSE from Nexus (the Setup page links both) into one folder, and set that folder on the Settings page. Leave the archives as they came. For the patcher, take the Linux file: it needs no Wine.
 4. Press Go.
 
@@ -22,9 +22,9 @@ Now New Vegas can use 4 GB of memory, loads xNVSE by itself, and is ready for th
 | xNVSE | The script extender most New Vegas mods need. From the archive you downloaded, or the newest GitHub release when there is none. Your `nvse_config.ini` is kept when you update | NVSE |
 | Decompress archives | Ours. The game's own `.bsa` files stored uncompressed, so new areas stream in without inflating on the fly. See below for the ones that get too big | FNV BSA Decompressor, apart from its re-encoded sound effects |
 | Frame cap | `d3d9.maxFrameRate` in `dxvk.conf`, 60 by default. The physics misbehave above that until New Vegas Tick Fix is in; with it, raise the cap in Settings. Viva New Vegas advises staying around 120 or below | |
-| ESM Fixes | Optional. Ultimate Edition ESM Fixes, put in as a mod. It ships as an `.mpi` package, the format SulfurNitride's Linux installer reads, so you need that download too. The button beside the step opens its page. Its author has tested it with Tale of Two Wastelands and the FNV BSA Decompressor, not with this package, so treat it as an experiment | |
+| ESM Fixes | Optional. Ultimate Edition ESM Fixes, put in as a mod. It ships as an `.mpi` package, the format SulfurNitride's Linux installer reads, so you need that download too. A button on the right opens its page. Its author has tested it with Tale of Two Wastelands and the FNV BSA Decompressor, not with this package, so treat it as an experiment | |
 
-Every step but the ones that never ran has an Undo button.
+Select a step that's done and there's an Undo button on the right.
 
 ### Archives that get too big
 
@@ -52,17 +52,21 @@ There is no LOOT here. Viva New Vegas advises against it for this game, and Mod 
 
 ## Game settings
 
-The Config page works as it does for Fallout 3: FOV, resolution, full screen, v-sync, mouse acceleration and the logo videos, in `Fallout.ini` and `FalloutPrefs.ini`.
+The Game settings page works as it does for Fallout 3: FOV, resolution, full screen, v-sync, mouse acceleration and the logo videos, in `Fallout.ini` and `FalloutPrefs.ini`.
 
 If you use JIP LN NVSE's `FalloutCustom.ini`, its lines win over the other two. The page shows what is in effect, and changes a line there as well when that file has it.
+
+## NVForever
+
+A new engine that runs New Vegas without Wine can sit beside this one, with your mods. [Forever_Builds/README.md](../Forever_Builds/README.md) covers it.
 
 ## Troubleshooting
 
 - **The 4GB Patcher step ran but the exe is not patched.** Verify the game files in Steam or GOG and run it again. Its output is in the library's `logs/` folder (Settings, Folders, Logs). The Epic build needs the Epic Games Patcher.
 - **xNVSE is installed but the game doesn't load it.** Check that the 4GB Patcher step says Done. Without it you would have to start `nvse_loader.exe` instead of the game.
 - **Red triangles with exclamation marks everywhere.** Those are missing meshes. If the decompress step says an archive is missing from `SArchiveList`, run it again.
-- **The game crashes at the main menu after adding mods.** Look at the Plugins page. A red line there is a missing or late master.
-- **"prefix: not found".** Start the game once from its launcher. If it still says that, set the Wine prefix by hand on the Settings page.
+- **The game crashes at the main menu after adding mods.** Look at the Load order page. A red line there is a missing or late master.
+- **"Wine prefix: Not found".** Start the game once from its launcher. If it still says that, set the Wine prefix by hand on the Settings page.
 - **It did not find my game.** Use Browse and pick the folder holding `FalloutNV.exe` and `Data`. It's remembered from then on.
 
 When none of that helps, [open an issue](https://github.com/NullAngst/Fallout-Linux-Mods/issues) with the FLM-Manager output attached.

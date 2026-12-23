@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
 )
 
 from flm_manager import fomod
+from flm_manager.widgets import mark
 
 
 class FomodDialog(QDialog):
@@ -24,9 +25,10 @@ class FomodDialog(QDialog):
 
         layout = QVBoxLayout(self)
         self.step_title = QLabel()
-        self.step_title.setObjectName("heading")
+        mark(self.step_title, role="heading")
         layout.addWidget(self.step_title)
         split = QSplitter()
+        split.setHandleWidth(1)
         self.scroll = QScrollArea()
         self.scroll.setWidgetResizable(True)
         split.addWidget(self.scroll)
@@ -46,7 +48,7 @@ class FomodDialog(QDialog):
         buttons.addStretch(1)
         self.back = QPushButton("Back")
         self.next = QPushButton("Next")
-        self.next.setProperty("primary", True)
+        mark(self.next, primary=True)
         cancel = QPushButton("Cancel")
         self.back.clicked.connect(lambda: self.go(-1))
         self.next.clicked.connect(lambda: self.go(1))

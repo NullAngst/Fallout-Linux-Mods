@@ -102,7 +102,7 @@ class Session:
                 + (f", removed {', '.join(gone)}" if gone else ""))
 
     def save_plugins(self, order: list[plugins.Plugin], active: list[str]) -> None:
-        """Writes the order and active list the player set on the Plugins page."""
+        """Writes the order and active list the player set on the Load order page."""
         if not self.folders.plugins_txt:
             raise RuntimeError("Could not find the game's prefix, so there is no plugins.txt to write")
         plugins.apply_order(order)

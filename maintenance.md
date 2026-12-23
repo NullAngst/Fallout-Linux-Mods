@@ -15,7 +15,7 @@ A checklist for every couple of months, so the tools keep working as FOSE, xNVSE
 3. Run the tests, the same ones the check job runs:
    `g++ -std=c++20 -O2 -Wall -Wextra -I Fallout_3/src Fallout_3/tests/tick_math_test.cpp -o tick_math_test && ./tick_math_test`,
    then `g++ -std=c++20 -O2 -Wall -Wextra -I Fallout_3/src Fallout_3/tests/addresses_test.cpp Fallout_3/src/addresses.cpp -o addresses_test && ./addresses_test`,
-   then `python3 -m unittest discover -s manager/tests`.
+   then `FLM_REQUIRE_SANDBOX=1 FLM_REQUIRE_WINDOW=1 python3 -m unittest discover -s manager/tests`. The two variables make the sandbox and window tests fail, not skip, when bubblewrap or PyQt6 is missing.
 4. Run `find . -name '*.sh' -not -path './build/*' -exec shellcheck {} +` and `python3 -m pyflakes manager`, and fix anything they flag.
 5. FOSE: check its Nexus page (`FO3_FOSE_NEXUS` in `sources.py`) still holds the 1.3 build and the file name still carries the id, which is how the Setup page finds it in the mod folder. Check `FOSE_URL` in `manager/flm_manager/sources.py` still downloads (`curl -fIL` it) and that fose.silverlock.org has no newer beta. A newer FOSE that supports 1.7.0.4 directly would make the Anniversary Patcher step optional: change its default in `components.py` and say so in the READMEs.
 5.5. xNVSE: check `XNVSE_RELEASE_API` in `sources.py` still answers and the release's archive still holds `nvse_loader.exe` and `nvse_1_4.dll` (`--cli setup -t fnv --steps xnvse` with no archive in the mod folder does both).
@@ -31,8 +31,11 @@ A checklist for every couple of months, so the tools keep working as FOSE, xNVSE
 12. Run FLM-Manager on the Steam install, press Check again, play ten minutes, quit to the desktop, and read `fo3_linux.log`: the tick fix on (or left to Stewie's), 7 of 7 code sizes and 4 of 4 live tables, and "Fast exit: ending the process" at the end.
 12.5. The same for New Vegas: Check again, start it with Play, and type `GetNVSEVersion` in the console.
 13. Install one FOMOD mod and one plain mod, deploy, purge, and check the game folder is as it was.
-13.1. Config page: set the world FOV to 90 and skip intro on, start the game, load a save, and check the FOV holds after loading and the logos are gone. If a setting stopped working (a Fallout 3 update, or lStewieAl's Tweaks taking it over), fix its line in `game_config.py` and the table in `Fallout_3/README.md`.
+13.1. Game settings page: set the world FOV to 90 and skip intro on, start the game, load a save, and check the FOV holds after loading and the logos are gone. If a setting stopped working (a Fallout 3 update, or lStewieAl's Tweaks taking it over), fix its line in `game_config.py` and the table in `Fallout_3/README.md`.
 13.5. Certificates: the AppImage's Python was built on Ubuntu and does not know other distros' CA paths. `CA_BUNDLES` in `downloads.py` lists the known ones, with certifi (bundled by `build_appimage.sh`) as the fallback. Run `./FLM-Manager-x86_64.AppImage --cli nxm` or a FOSE fallback download on a non-Debian distro; a CERTIFICATE_VERIFY_FAILED means a path is missing from the list.
+13.7. NVForever and F3Forever: `--cli forever versions -t fnv` and `--cli forever versions nightly` should list releases. If one comes back empty, their asset names changed (`ASSET_END` and `SUMS` in `forever/releases.py`) or a repository moved (`sources.py`). F3Forever getting a stable release needs no change here, only in `Forever_Builds/README.md`, which says it has none.
+13.8. Get both, start both, and check the log in the library's `logs/` says it read the Mod Organizer 2 profile and the archive list, and that reports are off (`NVF_REPORTS=0`). Those are `--mo2` and `--profile`, passed in `forever/build.py`. Then read their release notes since last time for new options, new places they write to, and new uses of the network.
+13.9. The sandbox: compare `forever/sandbox.py` with `add_base_fs`, `add_dns` and `build_sandbox` in AppImageContain (NullAngst/shell_functions), and bring over anything fixed there. Check `GLIBC_NEEDED` against what the engine asks for: `objdump -T forever/engine/nvforever | grep -o 'GLIBC_2[.0-9]*' | sort -Vu | tail -1`.
 14. The AppImage: the build workflow builds it on ubuntu-22.04 so it runs on older systems too. If GitHub retires that image, move to the oldest one left and note it here. Start the newest test build on a current distro and an older one.
 
 ## Files to keep in step
@@ -41,5 +44,7 @@ A checklist for every couple of months, so the tools keep working as FOSE, xNVSE
 - `manager/flm_manager/known_mods.json` holds the mod notes; both games' READMEs list what it knows about.
 - `manager/flm_manager/components.py` holds each game's setup steps; both games' READMEs have the same list as a table, and their SETUP_GAME.md the step keys.
 - `tools/package.sh` and the workflow's release step name the release files; the root README lists them.
-- `manager/flm_manager/game_config.py` holds the Config page's settings; `Fallout_3/README.md` has the same list as a table.
+- `manager/flm_manager/forever/sandbox.py` decides what a Forever build can reach; the list in `Forever_Builds/README.md` says the same in words. Change both together.
+- `manager/flm_manager/games.py`'s `bundled()` lists every file the AppImage carries besides the code: fonts, icons, the plugin. A new one has to be added there.
+- `manager/flm_manager/game_config.py` holds the Game settings page's settings; `Fallout_3/README.md` has the same list as a table.
 - `CHANGELOG.md` follows Better Changelogs (https://github.com/NullAngst/Better_Changelogs): every update gets its own dated entry, newest first, with a flat list and a `Why:` line. Only an update that is a build gets a version in its header, the same as its git tag.
