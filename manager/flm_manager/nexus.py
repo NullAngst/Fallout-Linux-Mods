@@ -68,6 +68,10 @@ def validate(api_key: str) -> dict:
         raise NexusError(f"Nexus did not accept the API key: {e}") from e
 
 
+def describe_account(info: dict) -> str:
+    return f"The key works: {info.get('name', '?')}" + (" (Premium)" if info.get("is_premium") else "")
+
+
 def file_info(api_key: str, link: NxmLink) -> dict:
     return downloads.get_json(f"{sources.NEXUS_API}/games/{link.game}/mods/{link.mod_id}/files/{link.file_id}.json", _headers(api_key))
 
@@ -86,7 +90,13 @@ def download_url(api_key: str, link: NxmLink) -> str:
         raise NexusError(f"Nexus refused the download ({e}). Links from Mod Manager Download expire after a while; click it again.") from e
     if not servers:
         raise NexusError("Nexus offered no download server")
-    return servers[0]["URI"]
+    # The address holds the file's name as typed, spaces included, which urllib refuses
+    return quote(servers[0]["URI"], safe=":/?#[]@!$&'()*+,;=%~")
+
+
+def files(api_key: str, game: str, mod_id: int) -> dict:
+    """A mod's files and its list of which file replaced which."""
+    return downloads.get_json(f"{sources.NEXUS_API}/games/{game}/mods/{mod_id}/files.json", _headers(api_key))
 
 
 def download(api_key: str, link: NxmLink, folder: Path, progress=None) -> tuple[Path, dict]:

@@ -2,6 +2,44 @@
 
 Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
 
+## 2026.12.23 - Fallout: New Vegas, and a review of everything else
+
+* SECURITY: Fixed a mod's installer being able to write outside the mod library with a path like `../../`. Such a mod is refused now.
+* Added Fallout: New Vegas, picked at the top left: base setup, mods, load order, Config page and Nexus links, with its own library, mod folder, frame cap and ini fixes. It has not been run on a real copy yet.
+* Added New Vegas setup steps: ini fixes, the 4GB Patcher (its Linux build runs without Wine), xNVSE from your download or GitHub, uncompressed archives, a frame cap, and optional ESM Fixes through SulfurNitride's MPI installer.
+* Added splitting for New Vegas archives that get too big for the game once uncompressed. The extra part is added to `SArchiveList` in Fallout.ini and Fallout_default.ini.
+* Added Play, which starts the game through Steam, Heroic, Lutris or Bottles.
+* Added Undo to the setup steps, and `--cli undo STEP`. The exe is kept in the library before a patcher changes it.
+* Added "Install the ... in your mod folder" for the recommended mods, with a New Vegas list and Fellout on the Fallout 3 one.
+* Added Check for updates on the Mods page, using your Nexus API key.
+* Added a Wine prefix setting, for a copy whose prefix is not found or is the wrong one.
+* Added detection of Epic Games copies installed through Heroic.
+* Added warnings for New Vegas Stutter Remover and NVAC.
+* Changed installing a newer download of a mod to replace the old one in its place. Settings files that differ are kept in the library's `old_settings` folder.
+* Changed the patchers to run with the Proton version that made the game's prefix, when it is still installed.
+* Changed `--patcher`, `--fose` and `--esm-patcher` to `--archive STEP=FILE`. The old ones still work.
+* Changed the setup step for FOSE to say when 1.2 is installed instead of 1.3 beta 2.
+* Changed the fo3_linux step to say when the installed plugin is not the one this version comes with, so an update does not leave the old one in the game.
+* Fixed the load order being scrambled by every Deploy when the library and the game are on different drives.
+* Fixed Purge, and turning a mod off and on, losing the place of its plugin in the load order.
+* Fixed Deploy losing track of files if it was interrupted.
+* Fixed downloads that were cut off being treated as complete.
+* Fixed Nexus downloads failing when the file name has a space in it.
+* Fixed one file spelled two ways in a mod, like `Textures/A.dds` and `textures/a.dds`, going in twice.
+* Fixed Proton 10 being treated as older than Proton 9.
+* Fixed a copy of the game picked with Browse being forgotten on restart.
+* Fixed an unknown Heroic prefix quietly using `~/.wine`.
+* Fixed the Config page being able to write a rounded value for a setting you did not touch.
+* Fixed the frame cap step never showing as done with the cap turned off.
+* Fixed the decompress step not checking free space on the drive the originals are kept on.
+* Fixed the Version column on the Mods page being empty.
+* Fixed the window freezing while a Nexus API key is checked.
+* Fixed fo3_linux giving up its tick fix to any plugin with "stick" in its name, such as a joystick mod, and not seeing `bTickFix` written in another case.
+* Fixed fo3_linux leaving a lookup table half resized if one of its writes failed. It is put back whole now.
+* Fixed fo3_linux calling into Windows' timer library while the game is closing.
+
+Why: Fallout 3's base is working in the game, so New Vegas is next. Reading all the code first turned up the bugs above, and fixing them before a second game was built on top was cheaper than after.
+
 ## 2026.12.22 - Changelog in the Better Changelogs format
 
 * Changed this file from the Keep a Changelog format to Better Changelogs: one dated entry per update, a flat list, and a reason for each.

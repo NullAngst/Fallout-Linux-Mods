@@ -21,20 +21,24 @@ from PyQt6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from flm_manager import components, deploy, mod_folder
+from flm_manager import components, deploy, mod_folder, sources
 from flm_manager.archives import EXTENSIONS
 from flm_manager.session import Session
+from flm_manager.setup_page import open_url
+from flm_manager.updates import Update
 
 
 class ModsPage(QWidget):
     install_requested = pyqtSignal(list)   # [Path]
     deploy_requested = pyqtSignal()
     purge_requested = pyqtSignal()
+    updates_requested = pyqtSignal()
     open_folder = pyqtSignal(Path)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.session: Session | None = None
+        self.newer: dict[str, Update] = {}
         self.setAcceptDrops(True)
         outer = QVBoxLayout(self)
         split = QSplitter(Qt.Orientation.Vertical)
@@ -80,6 +84,8 @@ class ModsPage(QWidget):
         self.tree.setRootIsDecorated(False)
         self.tree.itemChanged.connect(self._toggled)
         self.tree.setColumnWidth(0, 360)
+        self.tree.setColumnWidth(1, 170)
+        self.tree.itemDoubleClicked.connect(self._open_page)
         col.addWidget(self.tree, 1)
         self.notice = QLabel("")
         self.notice.setProperty("status", "warn")
@@ -104,13 +110,22 @@ class ModsPage(QWidget):
         library = QPushButton("Open library")
         library.setToolTip("Where FLM-Manager keeps the installed copies. A mod folder copied into mods/ here shows up in the list, turned off.")
         library.clicked.connect(self._open_library)
+        self.updates_button = QPushButton("Check for updates")
+        self.updates_button.setToolTip("Asks Nexus whether a newer file replaced the ones you installed. Uses your API key. Double-click a mod to open its page.")
+        self.updates_button.clicked.connect(self.updates_requested)
         purge = QPushButton("Purge")
         purge.setToolTip("Take every mod out of the game folder and put back what they replaced. The library is kept.")
         purge.clicked.connect(self.purge_requested)
         self.deploy_button = QPushButton("Deploy")
         self.deploy_button.setProperty("primary", True)
         self.deploy_button.clicked.connect(self.deploy_requested)
-        for b in (add, add_folder, up, down, remove, folder, library):
+        for b in (add, add_folder, folder, library):
+            row.addWidget(b)
+        row.addStretch(1)
+        row.addWidget(self.updates_button)
+        col.addLayout(row)
+        row = QHBoxLayout()
+        for b in (up, down, remove):
             row.addWidget(b)
         row.addStretch(1)
         row.addWidget(purge)
@@ -127,9 +142,22 @@ class ModsPage(QWidget):
     # -- filling --
 
     def show_session(self, s: Session | None) -> None:
+        if not s or not self.session or s.library.dir != self.session.library.dir:
+            self.newer = {}
         self.session = s
         self.fill()
         self.fill_available()
+
+    def show_updates(self, found: list[Update]) -> None:
+        self.newer = {u.mod_id: u for u in found}
+        self.fill()
+        self.notice.setText(f"{len(found)} mod(s) have a newer file on Nexus: double-click one to open its page, download it "
+                            "into your mod folder, and install it to replace the old one" if found else "No newer files on Nexus")
+
+    def _open_page(self, item: QTreeWidgetItem, _column: int) -> None:
+        mod = self.session.library.get(item.data(0, Qt.ItemDataRole.UserRole)) if self.session else None
+        if mod and mod.nexus_id:
+            open_url(sources.nexus_files_page(self.session.game.nexus_game, mod.nexus_id))
 
     def _mod_folder(self) -> Path | None:
         return self.session.settings.mod_folder(self.session.game.key) if self.session else None
@@ -143,18 +171,17 @@ class ModsPage(QWidget):
         if not folder:
             self.folder_box.setTitle("Your mod folder")
             self.folder_hint.setText("Set the folder you keep your downloaded mods in on the Settings page, for example "
-                                     "~/Games/Fallout_Mods/Fallout_3. Keep the archives as downloaded; no need to extract them.")
+                                     f"{self.session.game.mod_folder_example}. Keep the archives as downloaded; no need to extract them.")
             return
         self.folder_box.setTitle(f"Your mod folder: {folder}")
         entries = mod_folder.scan(folder)
         self.folder_hint.setText("Archives as downloaded (zip, 7z, rar) and already extracted folders. Tick and Install. "
-                                 "The base setup's own downloads (patchers, FOSE) are used from the Setup page."
+                                 f"The base setup's own downloads (patchers, {self.session.game.se_name}) are used from the Setup page."
                                  if entries else "Nothing here yet. Download mods from Nexus into this folder, then press Refresh.")
         installed = {m.source.lower() for m in self.session.library.mods}
-        setup_ids = {st.nexus_id for st in components.STEPS if st.nexus_id}
         for e in entries:
             done = e.path.name.lower() in installed
-            setup = e.nexus_id in setup_ids
+            setup = bool(e.nexus_id) and components.step_for_download(self.session.game, e.nexus_id) is not None
             item = QTreeWidgetItem([e.path.name + ("/" if e.is_folder else ""), str(e.nexus_id or ""),
                                     "yes" if done else ("Setup page" if setup else "")])
             item.setData(0, Qt.ItemDataRole.UserRole, str(e.path))
@@ -207,7 +234,9 @@ class ModsPage(QWidget):
                 text.append(f"wins {len(c['wins'])}")
             if c.get("loses"):
                 text.append(f"loses {len(c['loses'])}")
-            item = QTreeWidgetItem([m.name, m.version, m.source, ", ".join(text)])
+            newer = self.newer.get(m.id)
+            version = m.version if not newer else f"{m.version} -> {newer.newest or 'old version'}".strip()
+            item = QTreeWidgetItem([m.name, version, m.source, ", ".join(text)])
             item.setData(0, Qt.ItemDataRole.UserRole, m.id)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(0, Qt.CheckState.Checked if m.enabled else Qt.CheckState.Unchecked)
@@ -270,4 +299,5 @@ class ModsPage(QWidget):
             self.install_requested.emit(paths)
 
     def set_busy(self, busy: bool) -> None:
-        self.deploy_button.setEnabled(not busy)
+        for b in (self.deploy_button, self.install_ticked, self.updates_button):
+            b.setEnabled(not busy)

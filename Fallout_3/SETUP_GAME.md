@@ -42,20 +42,24 @@ Everything the window does, the command line does too:
 ./FLM-Manager-x86_64.AppImage --cli mod-folder ~/Games/Fallout_Mods/Fallout_3
 ./FLM-Manager-x86_64.AppImage --cli available
 ./FLM-Manager-x86_64.AppImage --cli setup
-./FLM-Manager-x86_64.AppImage --cli setup --patcher ~/Downloads/Fallout\ Anniversary\ Patcher-24913-1-1.7z --fose ~/Downloads/fose_v1_3_beta2.7z
+./FLM-Manager-x86_64.AppImage --cli setup --archive anniversary_patcher=~/Downloads/patcher.7z --archive fose=~/Downloads/fose_v1_3_beta2.7z
 ./FLM-Manager-x86_64.AppImage --cli status
 ./FLM-Manager-x86_64.AppImage --cli install ~/Downloads/SomeMod.7z
 ./FLM-Manager-x86_64.AppImage --cli plugins --sort
+./FLM-Manager-x86_64.AppImage --cli updates
+./FLM-Manager-x86_64.AppImage --cli play
 ```
 
-`setup` finds the patcher and FOSE in the mod folder by itself; `--patcher` and `--fose` point at them anywhere else. Add `-g "/path/to/Fallout 3 goty"` when more than one copy is installed. `setup --steps ini_fixes,fose,fo3_linux` runs only the steps named; the keys are `ini_fixes`, `anniversary_patcher`, `fose`, `fo3_linux`, `decompress`, `frame_cap` and `esm_patcher`.
+`setup` finds the patcher and FOSE in the mod folder by itself; `--archive STEP=FILE` points at them anywhere else. Every command also works for New Vegas with `-t fnv`. Add `-g "/path/to/Fallout 3 goty"` when more than one copy is installed. `setup --steps ini_fixes,fose,fo3_linux` runs only the steps named; the keys are `ini_fixes`, `anniversary_patcher`, `fose`, `fo3_linux`, `decompress`, `frame_cap` and `esm_patcher`.
 
 ## Undoing it
+
+Every step has an Undo button once it's done, or `--cli undo STEP`. By hand:
 
 - Mods and FOSE and fo3_linux: Purge on the Mods page takes every deployed file out and puts back what they replaced.
 - The ini: `Fallout.ini.flm-backup` beside `Fallout.ini` is the file as it was before the first change.
 - The archives: the originals are in the library's `bsa_originals` folder (Settings, Folders, Mod library) unless you turned that off. Verifying the game files in Steam or GOG also restores them.
-- The exe: the Anniversary Patcher keeps its own backup; verifying the game files restores the store build.
+- The exe: the library's `exe_original` folder has it as it was before the patcher, if FLM-Manager 0.6 or later ran it. Verifying the game files restores the store build too.
 - The masters, after the ESM Patcher: copy them back from the library's `esm_originals` folder, or verify the game files.
 
 ## Store notes

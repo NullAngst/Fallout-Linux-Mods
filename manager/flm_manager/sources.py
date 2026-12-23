@@ -16,7 +16,13 @@ ISSUES_URL = f"{REPO_URL}/issues"
 FOSE_URL = "https://fose.silverlock.org/beta/fose_v1_3_beta2.7z"
 FOSE_HOME = "https://fose.silverlock.org/"
 
+# xNVSE's newest release. Its files are the same on GitHub and Nexus.
+XNVSE_RELEASE_API = "https://api.github.com/repos/xNVSE/NVSE/releases/latest"
+XNVSE_HOME = "https://github.com/xNVSE/NVSE/releases"
+
 NEXUS_GAME_FO3 = "fallout3"
+NEXUS_GAME_FNV = "newvegas"
+NEXUS_SITE = "site"               # Nexus's section for tools that belong to no one game
 NEXUS_API = "https://api.nexusmods.com/v1"
 NEXUS_API_KEY_PAGE = "https://next.nexusmods.com/settings/api-keys"
 
@@ -51,9 +57,31 @@ FO3_FELLOUT = 2672
 FO3_STREET_LIGHTS = 8069
 FO3_STREET_LIGHTS_WASTELAND = 10045
 
+# Nexus mod ids for New Vegas. The ones Viva New Vegas lists were checked
+# against its Utilities page; YUP's against its own page.
+FNV_4GB_PATCHER = 62552           # RoyBatty and LuthienAnarion; Steam and GOG; has a native Linux build
+FNV_EPIC_PATCHER = 81281          # lStewieAl's, for the Epic build
+FNV_XNVSE_NEXUS = 67883
+FNV_ESM_FIXES = 92289             # Ultimate Edition ESM Fixes Remastered, an .mpi package
+FNV_JIP_LN = 58277
+FNV_JOHNNYGUITAR = 66927
+FNV_SHOWOFF = 72541
+FNV_NVTF = 66537                  # New Vegas Tick Fix
+FNV_MOD_LIMIT_FIX = 68714
+FNV_CRASH_LOGGER = 82540          # Yvile's
+FNV_YUP = 51664                   # Yukichigai Unofficial Patch
+FNV_UIO = 57174                   # User Interface Organizer
+
+# SulfurNitride's native Linux installer for .mpi packages (GPL-3): ESM Fixes
+# now, Tale of Two Wastelands later. On Nexus's "site" section.
+MPI_INSTALLER = 1657
+MPI_INSTALLER_HOME = "https://github.com/SulfurNitride/TTW_Linux_Installer"
+
 # 7-Zip's own Linux build, bundled into the AppImage at build time
 SEVEN_ZIP_RELEASES_API = "https://api.github.com/repos/ip7z/7zip/releases/latest"
 
 # Steam app ids
 STEAM_FO3 = 22300
 STEAM_FO3_GOTY = 22370
+STEAM_FNV = 22380
+STEAM_FNV_EAST = 22490            # the separate Polish, Czech and Russian build

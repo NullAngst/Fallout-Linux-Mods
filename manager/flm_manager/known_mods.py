@@ -9,7 +9,7 @@ import json
 from pathlib import Path
 
 from flm_manager import plugins
-from flm_manager.games import exists_ci, resource
+from flm_manager.games import Game, exists_ci, resource
 
 
 def _rules() -> dict:
@@ -19,17 +19,17 @@ def _rules() -> dict:
         return {}
 
 
-def check(game_folder: Path, found: list[plugins.Plugin], active: list[str]) -> list[str]:
+def check(game: Game, game_folder: Path, found: list[plugins.Plugin], active: list[str]) -> list[str]:
     rules = _rules()
     out = []
     for rule in rules.get("files", []):
-        if exists_ci(game_folder, rule["path"]):
+        if game.key in rule["games"] and exists_ci(game_folder, rule["path"]):
             out.append(rule["message"])
     by_name = {p.name.lower(): p for p in found}
     active_l = {a.lower() for a in active}
     for rule in rules.get("plugins", []):
         p = by_name.get(rule["name"].lower())
-        if not p:
+        if not p or game.key not in rule["games"]:
             continue
         if "if_master" in rule and rule["if_master"].lower() in {m.lower() for m in p.masters}:
             out.append(rule["message"])

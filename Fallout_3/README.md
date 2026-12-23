@@ -25,6 +25,8 @@ The idea is a framework: a store copy of the game brought up to the state mod au
 | Frame cap | Writes `d3d9.maxFrameRate = 60` to `dxvk.conf` in the game folder, using DXVK's own limiter. The engine's physics misbehave above 60 FPS | Stutter Remover's frame limiter |
 | ESM Patcher | Optional. hairylegs222's patcher for the game's own `.esm` files, needed by the Updated Unofficial Fallout 3 Patch, run the same way as the Anniversary Patcher. The six masters are backed up to the library's `esm_originals` folder first, and the step only counts as done when they actually changed | |
 
+Steps that can be taken back have an Undo button on the Setup page once they're done: the exe, the archives, the `.esm` files, the ini lines, FOSE and fo3_linux.
+
 Games for Windows LIVE Disabler is gone because current store builds no longer use LIVE (Bethesda removed it from the Steam build in update 1.7.0.4 in 2021; GOG never had it) and the Anniversary Patcher removes the rest. Its DLC mover is not needed either: the DLC already sits in Data.
 
 ## fo3_linux
@@ -59,9 +61,11 @@ Set the folder you keep your downloads in on the Settings page (mine is `~/Games
 
 The Mods page installs archives (zip, 7z, rar) and extracted folders, runs FOMOD installers with their pictures and options, and keeps every mod in its own folder in a library outside the game. Deploy links the enabled ones into the game (copies them when the library sits on another drive), lower in the list winning conflicts, and backs up any game file a mod replaces. Purge puts the game folder back exactly as it was. Edits you make to a mod's ini in the game folder are kept on the next deploy.
 
+Installing a newer download of a mod you already have replaces it where it is in the list. Its old settings files are kept in the library's `old_settings/` folder when the new ones differ. Check for updates asks Nexus whether a newer file replaced the one you installed, using your API key; double-click a mod to open its page.
+
 Paths are matched without regard to case, so a mod's `Textures/` lands in the game's `textures/` instead of making a second folder Wine would never see.
 
-The Plugins page sets the active plugins and the load order. Fallout 3 takes the order from the files' dates, masters first, so Save sets the dates and writes `plugins.txt`. It flags a plugin whose masters are missing, inactive or load after it, which otherwise crashes the game at the menu with no message, and it knows a few mods by name (the New Vegas build of Fellout, which crashes Fallout 3; Fellout's Broken Steel add-on, which Fellout says is required with Broken Steel; leftover Stutter Remover and ArchiveInvalidation Invalidated files).
+The Plugins page sets the active plugins and the load order. Fallout 3 takes the order from the files' dates, masters first, so Save sets the dates and writes `plugins.txt`. The order is remembered, so a purge, or turning a mod off and on, puts its plugin back where it was. It flags a plugin whose masters are missing, inactive or load after it, which otherwise crashes the game at the menu with no message, and it knows a few mods by name (the New Vegas build of Fellout, which crashes Fallout 3; Fellout's Broken Steel add-on, which Fellout says is required with Broken Steel; leftover Stutter Remover and ArchiveInvalidation Invalidated files).
 
 Mod Manager Download on Nexus works once you add your API key and press "Handle Mod Manager Download links" on the Settings page. Free accounts work: the key and expiry in the link are what let a mod manager download without Premium.
 
@@ -95,6 +99,7 @@ From a terminal: `--cli config` lists them, `--cli config world_fov=90 arms_fov=
 - **The game crashes at the main menu after adding mods.** Look at the Plugins page: a red line there is a missing or late master, the usual cause.
 - **Textures from a mod do not show.** Run the game ini fixes step; archive invalidation is what lets loose files win.
 - **fo3_linux.log says the fixes at fixed addresses stay off.** The game is not 1.7.0.3. The tick fix and fast exit still work; run the Anniversary Patcher for the rest.
-- **It did not find my game.** Use Browse and pick the folder holding `Fallout3.exe` and `Data`.
+- **"prefix: not found" although the game has been started.** Set the Wine prefix by hand on the Settings page.
+- **It did not find my game.** Use Browse and pick the folder holding `Fallout3.exe` and `Data`. It's remembered from then on.
 
 When none of that helps, [open an issue](https://github.com/NullAngst/Fallout-Linux-Mods/issues) with the FLM-Manager output and `fo3_linux.log`.

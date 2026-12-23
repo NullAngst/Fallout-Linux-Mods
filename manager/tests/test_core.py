@@ -25,6 +25,7 @@ from flm_manager.bethesda_ini import BethesdaIni  # noqa: E402
 from flm_manager.finder import Install, _steam  # noqa: E402
 from flm_manager.games import FALLOUT3  # noqa: E402
 from flm_manager.library import plan_plain  # noqa: E402
+from flm_manager.steps import download, fo3_esm_patcher  # noqa: E402
 from flm_manager.mod_install import install_archive  # noqa: E402
 from flm_manager.session import Session  # noqa: E402
 from flm_manager.settings import Settings  # noqa: E402
@@ -410,10 +411,10 @@ class SetupTest(unittest.TestCase):
         for name in ("fose_1_7.dll", "fose_1_7ng.dll", "fose_loader.exe", "fose_editor_1_5.dll"):
             (fose / name).write_bytes(b"x")
         (fose / "fose_readme.txt").write_text("r")
-        components.by_key("fose").apply(s, lambda m: None, fose)
+        components.by_key(FALLOUT3, "fose").apply(s, lambda m: None, fose)
         self.assertTrue((self.game_dir / "fose_loader.exe").is_file())
         self.assertFalse((self.game_dir / "fose_readme.txt").exists())
-        self.assertTrue(components.by_key("fose").status(s).done)
+        self.assertTrue(components.by_key(FALLOUT3, "fose").status(s).done)
         # A mod extracted by hand installs from its folder, which is left untouched
         mod = self.root / "Street Lights-8069-2-0-1250000000"
         (mod / "Data").mkdir(parents=True)
@@ -423,8 +424,8 @@ class SetupTest(unittest.TestCase):
         self.assertEqual(s.library.get(mod_id).name, "Street Lights")
         self.assertTrue((mod / "Data/StreetLights.esm").is_file())
         # The setup steps find their archives in the mod folder by Nexus id
-        s.settings.mod_folders["fo3"] = str(self.root)
-        self.assertEqual(components.by_key("fose").find_archive(s), fose)
+        s.settings.of("fo3").mod_folder = str(self.root)
+        self.assertEqual(components.by_key(FALLOUT3, "fose").find_archive(s), fose)
 
     def test_esm_patcher_staged_in_game_and_checked(self):
         s = self.session
@@ -440,25 +441,25 @@ class SetupTest(unittest.TestCase):
         old = wine.runners
         wine.runners = lambda *a: [fail, work]
         try:
-            components.by_key("esm_patcher").apply(s, seen.append, pkg)
+            components.by_key(FALLOUT3, "esm_patcher").apply(s, seen.append, pkg)
         finally:
             wine.runners = old
-        self.assertTrue((self.root / "cwd").read_text().strip().startswith(str(self.game_dir / components.TOOLS_FOLDER)),
+        self.assertTrue((self.root / "cwd").read_text().strip().startswith(str(self.game_dir / download.TOOLS_FOLDER)),
                         "run from inside the game folder, where Flatpak protontricks can see it")
-        self.assertFalse((self.game_dir / components.TOOLS_FOLDER).exists(), "staged copy removed")
+        self.assertFalse((self.game_dir / download.TOOLS_FOLDER).exists(), "staged copy removed")
         self.assertEqual((s.library.dir / "esm_originals/Fallout3.esm").read_bytes(), original)
         self.assertIn("Patched: Fallout3.esm", seen)
-        self.assertTrue(components.by_key("esm_patcher").status(s).done)
+        self.assertTrue(components.by_key(FALLOUT3, "esm_patcher").status(s).done)
         # When nothing changes the masters, the step fails instead of reporting done
-        (s.library.dir / components.ESM_STAMP).unlink()
+        fo3_esm_patcher._stamp(s).unlink()
         wine.runners = lambda *a: [fail]
         try:
             with self.assertRaises(RuntimeError) as ctx:
-                components.by_key("esm_patcher").apply(s, lambda m: None, pkg)
+                components.by_key(FALLOUT3, "esm_patcher").apply(s, lambda m: None, pkg)
         finally:
             wine.runners = old
         self.assertIn("flatpak override --user --filesystem=", str(ctx.exception))
-        self.assertFalse(components.by_key("esm_patcher").status(s).done)
+        self.assertFalse(components.by_key(FALLOUT3, "esm_patcher").status(s).done)
 
     def test_game_config(self):
         s = self.session
@@ -530,7 +531,7 @@ class SetupTest(unittest.TestCase):
         (data / "Fellout-Full.esp").write_bytes(plugin_bytes(["FalloutNV.esm", "Fallout3.esm", "TaleOfTwoWastelands.esm"]))
         (data / "BrokenSteel.esm").write_bytes(plugin_bytes(["Fallout3.esm"], True))
         found = plugins.scan(self.game_dir)
-        notes = known_mods.check(self.game_dir, found, ["Fallout3.esm", "BrokenSteel.esm", "Fellout-Full.esp"])
+        notes = known_mods.check(FALLOUT3, self.game_dir, found, ["Fallout3.esm", "BrokenSteel.esm", "Fellout-Full.esp"])
         self.assertTrue(any("New Vegas" in n for n in notes))
         self.assertTrue(any("Fellout-BrokenSteel.esp" in n for n in notes))
 

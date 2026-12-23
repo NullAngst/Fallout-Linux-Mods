@@ -35,6 +35,7 @@ ROOT_FOLDER = "Root"
 DATA_MARKERS = {
     "meshes", "textures", "sound", "music", "menus", "fose", "nvse", "shaders", "video",
     "strings", "scripts", "lodsettings", "trees", "facegen", "distantlod", "grass", "config",
+    "fonts", "interface", "materials", "shadersfx", "keywords", "mcm", "mits", "dllplugins",
 }
 DATA_EXTENSIONS = (".esp", ".esm", ".bsa")
 ROOT_EXTENSIONS = (".exe", ".dll", ".asi")
@@ -67,6 +68,38 @@ class Mod:
     choices: dict = field(default_factory=dict)   # FOMOD choices, "step,group" -> [options]
 
 
+STAGING = ".staging-"
+
+
+class UnsafePath(Exception):
+    pass
+
+
+class Destinations:
+    """Where a mod's files go inside its library folder.
+
+    Mods are written for Windows, where "Textures/a.dds" and
+    "textures/A.dds" are one file. A FOMOD's later option often replaces an
+    earlier one's file spelled differently, so every path is matched to what
+    this mod already has without regard to case. An installer is also only
+    allowed to write inside the mod: a destination with ".." or a drive
+    letter in it is refused.
+    """
+
+    def __init__(self) -> None:
+        self.spelling: dict[str, str] = {}
+
+    def place(self, dest: str) -> str:
+        parts = [p for p in dest.replace("\\", "/").split("/") if p not in ("", ".")]
+        if not parts or any(p == ".." or ":" in p for p in parts):
+            raise UnsafePath(f"refusing to install to {dest!r}: it points outside the mod")
+        here = ""
+        for p in parts:
+            key = f"{here}/{p}".lower()
+            here = self.spelling.setdefault(key, f"{here}/{p}")
+        return here[1:]
+
+
 class Library:
     def __init__(self, game: Game, install: Install, root: Path | None = None):
         self.game = game
@@ -85,15 +118,21 @@ class Library:
     # -- state --
 
     def load(self) -> None:
+        self.mods = []
         try:
             data = json.loads(self.state_file.read_text())
-            self.mods = [Mod(**m) for m in data.get("mods", [])]
-        except (OSError, ValueError, TypeError):
-            self.mods = []
-        # Folders left without a state entry (a crash mid-install) are listed, disabled
+            # Entries this version does not know are dropped, so a list written
+            # by a newer version still loads instead of reading as empty
+            fields = Mod.__dataclass_fields__
+            self.mods = [Mod(**{k: v for k, v in m.items() if k in fields}) for m in data.get("mods", [])]
+        except OSError:
+            pass
+        except (ValueError, TypeError, AttributeError):
+            shutil.copy2(self.state_file, self.state_file.with_name("state.json.unreadable"))
+        # Folders without an entry (copied in by hand) are listed, turned off
         known = {m.id for m in self.mods}
         for d in sorted(self.mods_dir.iterdir()):
-            if d.is_dir() and d.name not in known:
+            if d.is_dir() and d.name not in known and not d.name.startswith("."):
                 self.mods.append(Mod(d.name, d.name, enabled=False))
 
     def save(self) -> None:
@@ -114,6 +153,9 @@ class Library:
             candidate = f"{base} ({n})"
             n += 1
         return candidate
+
+    def by_nexus(self, nexus_id: int) -> Mod | None:
+        return next((m for m in self.mods if m.nexus_id == nexus_id), None)
 
     def move(self, mod_id: str, delta: int) -> None:
         i = next(i for i, m in enumerate(self.mods) if m.id == mod_id)
@@ -146,10 +188,14 @@ class Library:
         """
         mod_id = meta.pop("id", None) or self.new_id(name)
         target = self.mods_dir / mod_id
-        work = Path(tempfile.mkdtemp(prefix=".staging-", dir=self.mods_dir))
+        # Left by a crash in the middle of an install
+        for old in self.mods_dir.glob(STAGING + "*"):
+            shutil.rmtree(old, ignore_errors=True)
+        work = Path(tempfile.mkdtemp(prefix=STAGING, dir=self.mods_dir))
+        where = Destinations()
         try:
             for src, dest in files:
-                out = work / dest
+                out = work / where.place(dest)
                 out.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(src, out)
             if target.exists():

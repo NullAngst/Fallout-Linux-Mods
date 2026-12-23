@@ -127,12 +127,41 @@ def _save(lib: Library, files: dict, dirs: list[str]) -> None:
     tmp.replace(lib.deployed_file)
 
 
+def _stamp(src: Path) -> list[int]:
+    """What tells whether a staged file changed since it was deployed."""
+    st = src.stat()
+    return [st.st_size, st.st_mtime_ns]
+
+
+def _unchanged(info: dict, src: Path, dest: Path) -> bool:
+    """Whether what is in the game is still this staged file.
+
+    A link is the same file. A copy (library and game on different drives) is
+    left alone while the staged file has not changed since it was copied, so
+    a redeploy does not write every file again or undo what was done to it in
+    the game, such as the date that sets a plugin's place in the load order.
+    """
+    try:
+        if os.path.samefile(dest, src):
+            return True
+        return info.get("stamp") == _stamp(src)
+    except OSError:
+        return False
+
+
 def _place(src: Path, dest: Path, res: Result) -> None:
     try:
         os.link(src, dest)
         res.linked += 1
     except OSError:
-        shutil.copy2(src, dest)
+        # Through a temporary name, so a full disk leaves no half-written file
+        part = dest.with_name(dest.name + ".flm-part")
+        try:
+            shutil.copy2(src, part)
+            part.replace(dest)
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
         res.copied += 1
 
 
@@ -189,6 +218,7 @@ def _prune(lib: Library, dirs: list[str], cmap: CaseMap, keep: set[str]) -> list
 
 
 def deploy(lib: Library, log=print) -> Result:
+    """Puts every enabled mod's files in the game and takes out what no longer belongs."""
     res = Result()
     game = lib.install.game
     cmap = CaseMap(game)
@@ -214,19 +244,47 @@ def deploy(lib: Library, log=print) -> Result:
         old_files.pop(rel_key, None)
     still_ours = {info.get("path", k).lower() for k, info in old_files.items()}
 
+    before = {info.get("path", k).lower(): info for k, info in old_files.items()}
+    try:
+        _place_all(lib, new, before, still_ours, cmap, new_files, created, res)
+    except BaseException:
+        # Stopped halfway (a full disk, say). Record what is in the game now,
+        # old files not reached yet included, so the next deploy or purge
+        # knows which files are ours and which are the game's.
+        done = {k.lower() for k in new_files}
+        left = {info.get("path", k): info for k, info in old_files.items() if info.get("path", k).lower() not in done}
+        _save(lib, {**left, **new_files}, created)
+        raise
+
+    keep_dirs = set()
+    for rel in new_files:
+        parts = rel.lower().split("/")[:-1]
+        for i in range(1, len(parts) + 1):
+            keep_dirs.add("/".join(parts[:i]))
+    dirs = _prune(lib, created, cmap, keep_dirs)
+    _save(lib, new_files, dirs)
+    log(f"Deployed {len(new_files)} files ({res.linked} linked, {res.copied} copied); "
+        f"{res.removed} removed, {res.backed_up} game files backed up, {res.restored} restored")
+    if res.kept_edits:
+        log(f"Kept your edits to {res.kept_edits} settings file(s)")
+    return res
+
+
+def _place_all(lib: Library, new: dict, before: dict, still_ours: set[str], cmap: CaseMap,
+               new_files: dict, created: list[str], res: Result) -> None:
+    game = lib.install.game
     for key, (rel, mod_id, src) in new.items():
         mod = lib.get(mod_id)
         dest = cmap.real(rel)
         # Recorded and backed up under the spelling already on disk
         rel = dest.relative_to(game).as_posix()
         record = {"path": rel, "mod": mod_id, "src": src.relative_to(lib.path(mod)).as_posix()}
-        if key in still_ours:
-            try:
-                if dest.exists() and os.path.samefile(dest, src):
-                    new_files[rel] = record
-                    continue
-            except OSError:
-                pass
+        # Recorded before anything moves: if this file fails, its original is
+        # already in the backup folder and purge has to know to put it back
+        new_files[rel] = record
+        if key in still_ours and dest.is_file() and _unchanged(before.get(key, {}), src, dest):
+            record["stamp"] = _stamp(src)
+            continue
         # Create missing folders, remembering which were ours
         if "/" in rel:
             walk = ""
@@ -249,22 +307,9 @@ def deploy(lib: Library, log=print) -> Result:
             cmap.gone(dest)
         _place(src, dest, res)
         cmap.added(dest)
-        new_files[rel] = record
+        record["stamp"] = _stamp(src)
         if _is_plugin(rel) and key not in still_ours:
             res.plugins_added.append(rel.split("/", 1)[1])
-
-    keep_dirs = set()
-    for rel in new_files:
-        parts = rel.lower().split("/")[:-1]
-        for i in range(1, len(parts) + 1):
-            keep_dirs.add("/".join(parts[:i]))
-    dirs = _prune(lib, created, cmap, keep_dirs)
-    _save(lib, new_files, dirs)
-    log(f"Deployed {len(new_files)} files ({res.linked} linked, {res.copied} copied); "
-        f"{res.removed} removed, {res.backed_up} game files backed up, {res.restored} restored")
-    if res.kept_edits:
-        log(f"Kept your edits to {res.kept_edits} settings file(s)")
-    return res
 
 
 def purge(lib: Library, log=print) -> Result:

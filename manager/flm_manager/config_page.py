@@ -19,6 +19,7 @@ class ConfigPage(QWidget):
         self.log = log
         self.session: Session | None = None
         self.controls: dict[str, QWidget] = {}
+        self.hints: dict[str, QLabel] = {}
         self.loaded: dict = {}
         self.touched: set[str] = set()
         self._filling = False
@@ -60,6 +61,7 @@ class ConfigPage(QWidget):
                 hint.setProperty("role", "help")
                 grid.addWidget(hint, row, 2)
                 self.controls[st.key] = w
+                self.hints[st.key] = hint
                 row += 1
             if group == "Display":
                 screen = QPushButton("Use this screen's size")
@@ -103,23 +105,31 @@ class ConfigPage(QWidget):
 
     def _set_values(self, values: dict) -> None:
         for key, value in values.items():
-            if value is None:
-                continue
             w = self.controls[key]
+            if value is None:
+                # Not in the files: do not keep showing the other game's value
+                if isinstance(w, QCheckBox):
+                    w.setChecked(False)
+                else:
+                    w.setValue(w.minimum())
+                continue
             if isinstance(w, QCheckBox):
                 w.setChecked(bool(value))
             else:
                 w.setValue(int(round(value)) if isinstance(w, QSpinBox) else float(value))
 
     def _form(self) -> dict:
-        """The settings to write: those that differ from what was read, and any the player set that the files lack."""
+        """The settings to write: only ones the player touched, and only when they differ from what was read.
+
+        Going by the difference alone would also write a value the form shows
+        rounded, or one from the file that is outside the form's range.
+        """
         out = {}
         for key, w in self.controls.items():
             if not w.isEnabled():
                 continue
             value = w.isChecked() if isinstance(w, QCheckBox) else float(w.value())
-            known = self.loaded.get(key)
-            if (known is None and key in self.touched) or (known is not None and value != known):
+            if key in self.touched and value != self.loaded.get(key):
                 out[key] = value
         return out
 
@@ -152,6 +162,7 @@ class ConfigPage(QWidget):
         blocked = game_config.missing(s)
         for st in game_config.SETTINGS:
             self.controls[st.key].setEnabled(st.file not in blocked)
+            self.hints[st.key].setText(st.help_text(s.game))
         self.loaded = game_config.read(s)
         self.touched.clear()
         self._fill(self.loaded)
@@ -159,6 +170,9 @@ class ConfigPage(QWidget):
         for which, label in ((INI, s.game.ini_name), (PREFS, s.game.prefs_name)):
             path = game_config.ini_file(s) if which == INI else game_config.prefs_file(s)
             notes.append(f"{label}: {blocked[which]}" if which in blocked else f"{label}: {path}")
+        custom = game_config.custom_file(s)
+        if custom:
+            notes.append(f"{custom.name}: {custom} (its lines win over the others, and are changed along with them)")
         if game_config.game_running(s.game):
             notes.append(f"{s.game.title} is running; close it before saving.")
         self.state.setText("\n".join(notes))

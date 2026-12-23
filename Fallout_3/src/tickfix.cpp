@@ -50,7 +50,7 @@ namespace tickfix
         QueryPerformanceCounter(&c);
         startCounter = c.QuadPart;
 
-        if (!iat::hook("kernel32.dll", "GetTickCount", reinterpret_cast<void*>(&precise_tick_count)))
+        if (!iat::hook("kernel32.dll", "GetTickCount", reinterpret_cast<void*>(&precise_tick_count), nullptr))
         {
             logfile::line("Tick fix: Fallout3.exe does not import GetTickCount, left off");
             return false;

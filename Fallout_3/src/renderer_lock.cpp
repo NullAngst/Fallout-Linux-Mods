@@ -66,8 +66,7 @@ namespace renderer_lock
         template <typename Fn>
         bool hook(const char* name, Fn replacement, Fn& original)
         {
-            original = reinterpret_cast<Fn>(iat::hook("kernel32.dll", name, reinterpret_cast<void*>(replacement)));
-            return original != nullptr;
+            return iat::hook("kernel32.dll", name, reinterpret_cast<void*>(replacement), reinterpret_cast<void**>(&original));
         }
     }
 
