@@ -1,16 +1,19 @@
 """What FLM-Manager knows about each game: its files, folders and ids.
 
-Fallout 3 is the only game so far. New Vegas gets its own entry here once it
-is ready (PLAN.md), and everything else reads from this table.
+Everything else reads from this table. A third game would be one more entry
+here, its steps in components.py and its settings in game_config.py.
 """
 
 from __future__ import annotations
 
 import sys
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 from flm_manager import sources
+
+
+EPIC_DLL = "EOSSDK-Win32-Shipping.dll"
 
 
 def resource(rel: str) -> Path:
@@ -38,12 +41,15 @@ class Game:
     nexus_game: str
     masters: tuple[str, ...]         # base game and DLC masters, in load order
     vanilla_bsas: tuple[str, ...]    # Data-relative
-    our_plugin: str                  # this repo's plugin file name
-    our_plugin_ini: str
-    our_plugin_build: str            # repository path of the built DLL (AppImage bundle)
-    our_plugin_default_ini: str      # repository path of the default ini
-    known_runtime: str               # the exe version the script extender and our plugin need
-    notes: tuple[str, ...] = field(default_factory=tuple)
+    known_runtime: str               # the exe version the script extender needs
+    our_plugin: str = ""             # this repo's plugin file name; "" when the game has none
+    our_plugin_ini: str = ""
+    our_plugin_build: str = ""       # repository path of the built DLL (AppImage bundle)
+    our_plugin_default_ini: str = "" # repository path of the default ini
+    epic_folder: str = ""            # name used in My Games and AppData by the Epic build, when it differs
+    custom_ini: str = ""             # an ini in My Games whose lines win over the main one
+    nam_activates: bool = False      # a <plugin>.nam file in Data makes the game load that plugin whatever plugins.txt says
+    mod_folder_example: str = ""     # shown on the Settings page
 
     def find_exe(self, folder: Path) -> Path | None:
         """The game's exe in this folder, whatever its case."""
@@ -51,6 +57,16 @@ class Game:
 
     def is_game_folder(self, folder: Path) -> bool:
         return folder.is_dir() and self.find_exe(folder) is not None and find_ci(folder, "Data") is not None
+
+    def is_epic(self, folder: Path) -> bool:
+        """The Epic Games build, told by the library only Epic installs (the check MO2 and LOOT use)."""
+        return find_ci(folder, EPIC_DLL) is not None
+
+    def my_games_name(self, folder: Path) -> str:
+        return self.epic_folder if self.epic_folder and self.is_epic(folder) else self.my_games
+
+    def appdata_name(self, folder: Path) -> str:
+        return self.epic_folder if self.epic_folder and self.is_epic(folder) else self.local_appdata
 
 
 def find_ci(folder: Path, name: str) -> Path | None:
@@ -101,14 +117,51 @@ FALLOUT3 = Game(
         "PointLookout - Main.bsa", "PointLookout - Sounds.bsa",
         "Zeta - Main.bsa", "Zeta - Sounds.bsa",
     ),
+    known_runtime="1.7.0.3",
     our_plugin="fo3_linux.dll",
     our_plugin_ini="fo3_linux.ini",
     our_plugin_build="build/Fallout_3/fo3_linux.dll",
     our_plugin_default_ini="Fallout_3/fo3_linux.ini",
-    known_runtime="1.7.0.3",
+    mod_folder_example="~/Games/Fallout_Mods/Fallout_3",
 )
 
-GAMES: tuple[Game, ...] = (FALLOUT3,)
+# No plugin of ours here: New Vegas Tick Fix, which is maintained, already
+# does what fo3_linux does for Fallout 3 (tick fix, hashtables, fast exit).
+NEW_VEGAS = Game(
+    key="fnv",
+    title="Fallout: New Vegas",
+    exe="FalloutNV.exe",
+    launcher="FalloutNVLauncher.exe",
+    se_loader="nvse_loader.exe",
+    se_name="xNVSE",
+    se_plugins="NVSE/Plugins",
+    my_games="FalloutNV",
+    local_appdata="FalloutNV",
+    ini_name="Fallout.ini",
+    prefs_name="FalloutPrefs.ini",
+    default_ini="Fallout_default.ini",
+    steam_ids=(sources.STEAM_FNV, sources.STEAM_FNV_EAST),
+    nexus_game=sources.NEXUS_GAME_FNV,
+    masters=("FalloutNV.esm", "DeadMoney.esm", "HonestHearts.esm", "OldWorldBlues.esm", "LonesomeRoad.esm",
+             "GunRunnersArsenal.esm", "CaravanPack.esm", "ClassicPack.esm", "MercenaryPack.esm", "TribalPack.esm"),
+    vanilla_bsas=(
+        "Fallout - Meshes.bsa", "Fallout - Textures.bsa", "Fallout - Textures2.bsa", "Fallout - Misc.bsa",
+        "Fallout - Sound.bsa", "Fallout - Voices1.bsa", "Update.bsa",
+        "DeadMoney - Main.bsa", "DeadMoney - Sounds.bsa",
+        "HonestHearts - Main.bsa", "HonestHearts - Sounds.bsa",
+        "OldWorldBlues - Main.bsa", "OldWorldBlues - Sounds.bsa",
+        "LonesomeRoad - Main.bsa", "LonesomeRoad - Sounds.bsa",
+        "GunRunnersArsenal - Main.bsa", "GunRunnersArsenal - Sounds.bsa",
+        "CaravanPack - Main.bsa", "ClassicPack - Main.bsa", "MercenaryPack - Main.bsa", "TribalPack - Main.bsa",
+    ),
+    known_runtime="1.4.0.525",
+    epic_folder="FalloutNV_Epic",
+    custom_ini="FalloutCustom.ini",   # read by JIP LN NVSE
+    nam_activates=True,
+    mod_folder_example="~/Games/Fallout_Mods/New_Vegas",
+)
+
+GAMES: tuple[Game, ...] = (FALLOUT3, NEW_VEGAS)
 
 
 def by_key(key: str) -> Game:
@@ -118,9 +171,19 @@ def by_key(key: str) -> Game:
     raise KeyError(key)
 
 
+def by_nexus(name: str) -> Game | None:
+    """The game a Nexus link is for, by the name Nexus uses in its addresses."""
+    return next((g for g in GAMES if g.nexus_game == name.lower()), None)
+
+
+def in_folder(folder: Path) -> Game | None:
+    """Which game a folder holds."""
+    return next((g for g in GAMES if g.is_game_folder(folder)), None)
+
+
 def bundled() -> list[str]:
     """Every repository file the app needs, for manager/build_appimage.sh to put in the AppImage."""
     files = ["manager/flm-manager.png", "manager/flm_manager/known_mods.json"]
     for g in GAMES:
-        files += [g.our_plugin_build, g.our_plugin_default_ini]
+        files += [f for f in (g.our_plugin_build, g.our_plugin_default_ini) if f]
     return files

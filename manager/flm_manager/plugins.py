@@ -20,7 +20,7 @@ from flm_manager.games import Game, find_ci
 
 ENCODING = "cp1252"
 FLAG_MASTER = 0x1
-# Fallout 3's own release date; the first plugin gets this date and each
+# Fallout 3's own release date, used for both games; the first plugin gets this date and each
 # later one a minute more, the way FOMM did it
 ORDER_BASE = 1226534400
 ORDER_STEP = 60
@@ -93,6 +93,22 @@ def current_order(plugins: list[Plugin]) -> list[Plugin]:
             mtime = 0
         return (0 if p.is_master else 1, mtime, p.name.lower())
     return sorted(plugins, key=key)
+
+
+def forced_active(game_folder: Path, game: Game) -> set[str]:
+    """Lowercase names of plugins the game loads whatever plugins.txt says.
+
+    Always the base game's master. In New Vegas also any plugin with a
+    <plugin>.nam file beside it in Data; the DLCs ship with one.
+    """
+    base = {game.masters[0].lower()}
+    if not game.nam_activates:
+        return base
+    try:
+        stems = {p.stem.lower() for p in data_dir(game_folder).iterdir() if p.suffix.lower() == ".nam"}
+    except OSError:
+        return base
+    return base | {stem + ext for stem in stems for ext in (".esm", ".esp")}
 
 
 def read_active(plugins_txt: Path | None) -> list[str]:

@@ -43,6 +43,17 @@ def parse_name(path: Path) -> tuple[str, int | None]:
     return stem, None
 
 
+def parse_version(path: Path) -> str:
+    """The version in a Nexus file name ("...-24913-1-4-1700000000.7z" is 1.4), or ""."""
+    stem = path.name
+    for ext in EXTENSIONS:
+        if stem.lower().endswith(ext):
+            stem = stem[: -len(ext)]
+            break
+    m = NEXUS_NAME.match(stem)
+    return m.group("version").replace("-", ".") if m else ""
+
+
 def scan(folder: Path | None) -> list[Entry]:
     """Archives and extracted mod folders directly in folder, newest first."""
     if not folder or not folder.is_dir():
@@ -64,13 +75,20 @@ def scan(folder: Path | None) -> list[Entry]:
     return out
 
 
-def find(folder: Path | None, nexus_id: int | None = None, names: tuple[str, ...] = ()) -> Path | None:
-    """The newest entry for a Nexus mod id, else the newest whose name holds every word of one of names."""
+def find(folder: Path | None, nexus_id: int | None = None, names: tuple[str, ...] = (), prefer: str = "") -> Path | None:
+    """The newest entry for a Nexus mod id, else the newest whose name holds every word of one of names.
+
+    prefer picks among files of the same mod: "linux" takes a page's Linux
+    build over its Windows one.
+    """
     entries = scan(folder)
     if nexus_id:
-        for e in entries:
-            if e.nexus_id == nexus_id:
+        same = [e for e in entries if e.nexus_id == nexus_id]
+        for e in same:
+            if prefer and prefer in e.path.name.lower():
                 return e.path
+        if same:
+            return same[0].path
     for want in names:
         words = want.lower().split()
         for e in entries:

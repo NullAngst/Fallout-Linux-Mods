@@ -37,6 +37,24 @@ namespace hashtables
             return true;
         }
 
+        // Every size in a group belongs to one table, so a group that cannot
+        // be written whole is put back whole
+        bool write_group(const addr::SizeGroup& g)
+        {
+            for (std::size_t i = 0; i < g.count; ++i)
+            {
+                const auto& op = g.operands[i];
+                const auto result = patch::write_if(op.address, op.bits, op.old_size, op.new_size);
+                if (result == patch::Result::Written)
+                    continue;
+                logfile::line("Hashtables: %s put back, 0x%08X %s", g.name, static_cast<unsigned>(op.address), patch::describe(result));
+                while (i-- > 0)
+                    patch::write_if(g.operands[i].address, g.operands[i].bits, g.operands[i].new_size, g.operands[i].old_size);
+                return false;
+            }
+            return true;
+        }
+
         bool resize_live(const addr::LiveTable& t)
         {
             std::uint32_t at = static_cast<std::uint32_t>(t.address);
@@ -88,10 +106,10 @@ namespace hashtables
                 ++c.groups_skipped;
                 continue;
             }
-            for (std::size_t i = 0; i < group.count; ++i)
+            if (!write_group(group))
             {
-                const auto& op = group.operands[i];
-                patch::write_if(op.address, op.bits, op.old_size, op.new_size);
+                ++c.groups_skipped;
+                continue;
             }
             ++c.groups_written;
             logfile::debug_line("Hashtables: %s resized", group.name);

@@ -10,9 +10,10 @@
 namespace iat
 {
     // Replaces the game executable's import of dll!function with replacement.
-    // Returns the original function, or nullptr when the exe does not import
-    // it (then nothing changed). dll is matched without regard to case.
-    void* hook(const char* dll, const char* function, void* replacement);
+    // The original goes to *original (when given) before the swap, so a
+    // replacement that calls it can run at once. False when the exe does not
+    // import the function. dll is matched without regard to case.
+    bool hook(const char* dll, const char* function, void* replacement, void** original);
 
     // The address of the table slot for dll!function, or nullptr. For logs.
     void** slot(const char* dll, const char* function);

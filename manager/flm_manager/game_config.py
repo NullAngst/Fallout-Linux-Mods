@@ -1,8 +1,12 @@
 """Everyday game settings that live in the game's own ini files: FOV, display, mouse, intro videos.
 
-Fallout 3 reads these from Fallout.ini and FalloutPrefs.ini in
-Documents/My Games/Fallout3 inside the prefix. The old Windows launcher only
-covers some of them, and runs badly under Proton, so they are set here.
+Both games read these from Fallout.ini and FalloutPrefs.ini in their folder
+under Documents/My Games inside the prefix. The old Windows launchers only
+cover some of them, and run badly under Proton, so they are set here.
+
+New Vegas can have a third file: JIP LN NVSE reads FalloutCustom.ini, and its
+lines win over the other two. A setting found there is shown from there and
+changed there as well, so what this page says is what the game uses.
 
 Values the player has not set come from the game's Fallout_default.ini, the
 file the game builds Fallout.ini from, so "Game defaults" means this copy's
@@ -16,7 +20,6 @@ game is running.
 
 from __future__ import annotations
 
-import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -27,6 +30,7 @@ from flm_manager.session import Session
 
 INI = "ini"      # Fallout.ini
 PREFS = "prefs"  # FalloutPrefs.ini
+CUSTOM = "custom"  # FalloutCustom.ini
 
 
 @dataclass(frozen=True)
@@ -44,6 +48,10 @@ class Setting:
     integer: bool = False                 # number: whole numbers only
     on: tuple[str, ...] = ("1",)          # toggle: values written for on, one per line
     off: tuple[str, ...] | None = ("0",)  # toggle: values for off; None = the game's defaults
+    help_for: tuple[tuple[str, str], ...] = ()  # (game key, text) where one game needs other words
+
+    def help_text(self, game: Game) -> str:
+        return dict(self.help_for).get(game.key, self.help)
 
 
 SETTINGS: tuple[Setting, ...] = (
@@ -64,14 +72,16 @@ SETTINGS: tuple[Setting, ...] = (
             "Off runs it in a window, the size above.", PREFS, (("Display", "bFull Screen"),), kind="toggle", fallback="1"),
     Setting("vsync", "Display", "V-sync",
             "Off lets the frame cap from the Setup page set the pace. The game's physics break above 60 FPS, so keep a cap if you turn this off.",
-            PREFS, (("Display", "iPresentInterval"),), kind="toggle", fallback="1"),
+            PREFS, (("Display", "iPresentInterval"),), kind="toggle", fallback="1",
+            help_for=(("fnv", "Off lets the frame cap from the Setup page set the pace. The game's physics break above 60 FPS unless "
+                              "New Vegas Tick Fix is installed, so keep a cap if you turn this off."),)),
     Setting("mouse_accel_off", "Mouse", "Turn off mouse acceleration",
             "Mouse movement maps straight to camera movement, the same at any speed.",
             INI, (("Controls", "fForegroundMouseAccelBase"), ("Controls", "fForegroundMouseAccelTop"),
                   ("Controls", "fForegroundMouseBase"), ("Controls", "fForegroundMouseMult")),
             kind="toggle", on=("0", "0", "0", "0"), off=None),
     Setting("skip_intro", "Startup", "Skip the logo videos at start",
-            "Goes straight to the main menu. The new game intro (\"War never changes\") still plays.",
+            "Goes straight to the main menu. The intro of a new game still plays.",
             INI, (("General", "SIntroSequence"), ("General", "SMainMenuMovieIntro")),
             kind="toggle", on=("", ""), off=None),
 )
@@ -103,6 +113,13 @@ def _default_ini(s: Session) -> BethesdaIni:
     return BethesdaIni(path) if path else BethesdaIni(Path("/nonexistent"))
 
 
+def custom_file(s: Session) -> Path | None:
+    """The ini whose lines win over the others, when this game has one and it exists."""
+    if not s.game.custom_ini or not s.folders.my_games:
+        return None
+    return find_ci(s.folders.my_games, s.game.custom_ini)
+
+
 def _path(s: Session, which: str) -> Path | None:
     return ini_file(s) if which == INI else prefs_file(s)
 
@@ -123,8 +140,8 @@ def missing(s: Session) -> dict[str, str]:
 
 
 def game_running(game: Game, proc: Path = Path("/proc")) -> bool:
-    """Whether the game (or its script extender loader) is running, from /proc."""
-    names = {game.exe.lower(), game.se_loader.lower()}
+    """Whether the game, its script extender loader or its launcher (which writes the same files) is running, from /proc."""
+    names = {game.exe.lower(), game.se_loader.lower(), game.launcher.lower()}
     try:
         entries = list(proc.iterdir())
     except OSError:
@@ -149,7 +166,9 @@ def _raw(s: Session, st: Setting, files: dict[str, BethesdaIni], defaults: Bethe
     """The current value of each of the setting's lines: the file's, else the game's default, else None."""
     out = []
     for section, key in st.lines:
-        value = files[st.file].get(section, key)
+        value = files[CUSTOM].get(section, key)
+        if value is None:
+            value = files[st.file].get(section, key)
         if value is None and st.file == INI:
             value = defaults.get(section, key)
         out.append(value)
@@ -168,6 +187,7 @@ def _open(s: Session) -> dict[str, BethesdaIni]:
     for which in (INI, PREFS):
         path = _path(s, which)
         out[which] = BethesdaIni(path) if path else BethesdaIni(Path("/nonexistent"))
+    out[CUSTOM] = BethesdaIni(custom_file(s) or Path("/nonexistent"))
     return out
 
 
@@ -233,7 +253,7 @@ def write(s: Session, values: dict[str, float | bool], log) -> list[str]:
     Raises RuntimeError while the game runs, ValueError for a value out of range.
     """
     if game_running(s.game):
-        raise RuntimeError(f"{s.game.title} is running. It writes its settings back when it exits, so close it first.")
+        raise RuntimeError(f"{s.game.title} or its launcher is running. It writes its settings back when it exits, so close it first.")
     for key, value in values.items():
         st = by_key(key)
         if st.kind == "number" and not (st.minimum <= float(value) <= st.maximum):
@@ -241,6 +261,7 @@ def write(s: Session, values: dict[str, float | bool], log) -> list[str]:
     blocked = missing(s)
     defaults = _default_ini(s)
     files: dict[str, BethesdaIni] = {}
+    custom = BethesdaIni(custom_file(s) or Path("/nonexistent"))
     changes: list[str] = []
     for key, value in values.items():
         st = by_key(key)
@@ -271,12 +292,16 @@ def write(s: Session, values: dict[str, float | bool], log) -> list[str]:
                     changes.append(f"{ini.path.name}: removed {section}/{k}")
             elif ini.set(section, k, target):
                 changes.append(f"{ini.path.name}: {section}/{k}={target}")
-    for ini in files.values():
+            # A line in the winning file has to agree, or the change does nothing
+            if custom.get(section, k) is not None:
+                if target is None:
+                    custom.remove(section, k)
+                    changes.append(f"{custom.path.name}: removed {section}/{k}")
+                elif custom.set(section, k, target):
+                    changes.append(f"{custom.path.name}: {section}/{k}={target}")
+    for ini in (*files.values(), custom):
         if any(c.startswith(ini.path.name + ":") for c in changes):
-            backup = ini.path.with_name(ini.path.name + ini_fixes.BACKUP_SUFFIX)
-            if ini.path.is_file() and not backup.exists():
-                shutil.copy2(ini.path, backup)
-                log(f"Kept the original as {backup.name}")
+            ini_fixes.keep_original(ini.path, log)
             ini.save()
     for c in changes:
         log(c)

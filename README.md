@@ -1,6 +1,6 @@
 # Fallout Linux Mods
 
-Tools that turn the Steam or GOG copy of Fallout 3 into a patched, stable, moddable base on Linux, and a mod manager to build on top of it. New Vegas comes next, and after that an easier way into Tale of Two Wastelands.
+Tools that turn your store copy of Fallout 3 or New Vegas into a patched, stable, moddable base on Linux, and a mod manager to build on top of it. An easier way into Tale of Two Wastelands comes next.
 
 Nothing here ships the games or anyone else's mods. You bring your own copy of the game, and mods that do not allow redistribution are downloaded with your own Nexus account.
 
@@ -9,36 +9,41 @@ Nothing here ships the games or anyone else's mods. You bring your own copy of t
 | Game | What it does | Set it up |
 |---|---|---|
 | **Fallout 3** (Steam native, Steam Flatpak, GOG through Heroic, Lutris or Bottles) | A one-click base setup: the game ini fixes, the Anniversary Patcher run for you, FOSE, our fo3_linux plugin against 60 FPS micro stutter, the game's archives stored uncompressed, a frame cap. Then a mod manager with FOMOD installers, load order and Nexus downloads, and a Config page for FOV, resolution, mouse acceleration and intro videos | [Fallout_3](Fallout_3/) |
-| **Fallout: New Vegas** | Planned, once Fallout 3 is done and tested | [Fallout_3/PLAN.md](Fallout_3/PLAN.md) |
-| **Tale of Two Wastelands** | Planned after New Vegas: we will not rebuild it, only make installing and running it easier | [Fallout_3/PLAN.md](Fallout_3/PLAN.md) |
+| **Fallout: New Vegas** (the same stores, and Epic through Heroic) | New, and not yet tried on a real copy. The same one-click setup: ini fixes, the 4GB Patcher's Linux build, xNVSE, uncompressed archives, a frame cap, optional ESM Fixes. Then the same mod manager and Config page | [Fallout_New_Vegas](Fallout_New_Vegas/) |
+| **Tale of Two Wastelands** | Planned: we will not rebuild it, only make installing and running it easier | [Fallout_New_Vegas/PLAN.md](Fallout_New_Vegas/PLAN.md) |
 
 ## Getting started
 
 1. Download `FLM-Manager-x86_64.AppImage` from the [releases page](https://github.com/NullAngst/Fallout-Linux-Mods/releases).
 2. Make it runnable: `chmod +x FLM-Manager-x86_64.AppImage`, or tick "Allow executing file as program" in its file properties.
-3. Start Fallout 3 once from Steam or GOG and quit at the main menu, so the game writes its ini files.
-4. Run FLM-Manager. It finds the game, shows the base setup steps, and Go runs them. [Fallout_3/SETUP_GAME.md](Fallout_3/SETUP_GAME.md) walks through it, including the two downloads you make by hand: the Anniversary Patcher and FOSE.
+3. Start the game once from its store and quit at the main menu, so it writes its ini files.
+4. Run FLM-Manager and pick the game at the top left. It finds your copy, shows the base setup steps, and Go runs them. [Fallout_3/SETUP_GAME.md](Fallout_3/SETUP_GAME.md) and [Fallout_New_Vegas/SETUP_GAME.md](Fallout_New_Vegas/SETUP_GAME.md) walk through it, including the two downloads each game needs.
 
-Now Fallout 3 is patched, loads FOSE by itself, and the Mods page is ready for whatever you want on top.
+Now the game is patched, loads its script extender by itself, and the Mods page is ready for whatever you want on top.
 
 ## What you need
 
 - A 64-bit Linux desktop. I use openSUSE Tumbleweed with an AMD card; any distro should do.
-- Fallout 3 from Steam (native or Flatpak) or GOG (through Heroic, Lutris or Bottles), with its DLC if you have it.
-- Something that can run a Windows program for the patchers: Proton through Steam, protontricks, Wine, Heroic's Wine, or Bottles. Whatever already runs your game is enough.
-- A free Nexus Mods account for the Anniversary Patcher and the mods you add.
+- Fallout 3 or New Vegas from Steam (native or Flatpak) or GOG (through Heroic, Lutris or Bottles), with the DLC if you have it.
+- Something that can run a Windows program for the patchers: Proton through Steam, protontricks, Wine, Heroic's Wine, or Bottles. Whatever already runs your game is enough. New Vegas's patcher has a Linux build and doesn't need this.
+- A free Nexus Mods account for the patchers and the mods you add.
 
 ## Something wrong?
 
-[Fallout_3/README.md](Fallout_3/README.md) has a troubleshooting section. If that does not sort it, [open an issue](https://github.com/NullAngst/Fallout-Linux-Mods/issues) with the FLM-Manager output and `fo3_linux.log` from the game folder attached.
+[Fallout_3/README.md](Fallout_3/README.md) and [Fallout_New_Vegas/README.md](Fallout_New_Vegas/README.md) have troubleshooting sections. If that does not sort it, [open an issue](https://github.com/NullAngst/Fallout-Linux-Mods/issues) with the FLM-Manager output attached, and `fo3_linux.log` from the game folder for Fallout 3.
 
 ## Credits
 
-- lStewieAl: the Fallout Anniversary Patcher, which the base setup runs, and lStewieAl's Tweaks, which fo3_linux steps aside for.
+- lStewieAl: the Fallout Anniversary Patcher and the New Vegas Epic Games Patcher, which the base setup runs, and lStewieAl's Tweaks, which fo3_linux steps aside for.
 - Ian Patterson, Stephen Abel and Paul Connelly: FOSE, installed from your own download.
 - SkyRanger-1: Fallout Stutter Remover, whose research (the 64 Hz timer, the hashtable sizes, the renderer lock) fo3_linux rewrites. None of its code is used.
 - Timeslip and the ArchiveInvalidation Invalidated author, whose fixes are now ini lines here.
 - hairylegs222 and the Tale of Two Wastelands team: the Updated Unofficial Fallout 3 Patch and the ESM Patcher, which FLM-Manager installs from your downloads.
+- RoyBatty and LuthienAnarion: the FNV 4GB Patcher, and pandastic4 for its Linux build.
+- The xNVSE team: xNVSE, installed from your download or its GitHub releases.
+- carxt, lStewieAl and jazzisparis: New Vegas Tick Fix, which is why New Vegas needs no plugin of ours.
+- SulfurNitride: the Linux installer for `.mpi` packages, which the ESM Fixes step runs.
+- The Viva New Vegas guide, for what a New Vegas base needs today, and the Mod Organizer 2 and LOOT projects, whose source settles how each store's build keeps its files.
 - 7-Zip by Igor Pavlov (LGPL), bundled in the AppImage for 7z and rar archives.
 
 ## For contributors
@@ -54,7 +59,7 @@ Everything cross-compiles on Linux. No Windows machine or Visual Studio is neede
 5. `cd manager && python3 -m flm_manager`, to run FLM-Manager from the checkout. It uses the plugin you just built.
 6. `bash manager/build_appimage.sh dev dist` builds the AppImage.
 
-The tests run without the game: `python3 manager/tests/test_core.py`, and the two C++ ones in [maintenance.md](maintenance.md). [maintenance.md](maintenance.md) has the regular checks, [CHANGELOG.md](CHANGELOG.md) the history.
+The tests run without either game: `python3 -m unittest discover -s manager/tests`, and the two C++ ones in [maintenance.md](maintenance.md). [maintenance.md](maintenance.md) has the regular checks, [CHANGELOG.md](CHANGELOG.md) the history.
 
 ### Making a release
 

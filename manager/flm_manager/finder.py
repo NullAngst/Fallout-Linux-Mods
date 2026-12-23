@@ -48,16 +48,30 @@ class Install:
     store: str                 # a key of STORE_NAMES
     steam_root: Path | None = None
     steam_app: int | None = None
-    heroic_config: Path | None = None   # GamesConfig/<app>.json for Heroic games
+    heroic_config: Path | None = None   # GamesConfig/<app>.json for Heroic games; may not exist
+    heroic_app: str = ""                # Heroic's id for the game, and which of its stores it is from
+    heroic_runner: str = ""
     lutris_config: Path | None = None
     bottle: Path | None = None          # the bottle folder (holds bottle.yml)
+    prefix: Path | None = None          # a Wine prefix set by hand, which wins over the store's
 
     @property
     def store_name(self) -> str:
         return STORE_NAMES.get(self.store, self.store)
 
 
-def _walk(root: Path, game: Game, depth: int, found: list[Path]) -> None:
+# Heroic's list of installed games per store: (file under its config folder, runner name)
+HEROIC_STORES = (
+    ("gog_store/installed.json", "gog"),
+    ("legendaryConfig/legendary/installed.json", "legendary"),
+    ("legendary_store/installed.json", "legendary"),      # older Heroic
+    ("sideload_apps/library.json", "sideload"),
+)
+
+
+def _walk(root: Path, game: Game, depth: int, found: list[Path], nested: bool = False) -> None:
+    """Collects game folders under root. nested keeps looking inside one: Epic
+    puts a language copy ("Fallout New Vegas English") in the game's folder."""
     if depth < 0:
         return
     try:
@@ -66,10 +80,11 @@ def _walk(root: Path, game: Game, depth: int, found: list[Path]) -> None:
         return
     if any(e.is_file() and e.name.lower() == game.exe.lower() for e in entries) and game.is_game_folder(root):
         found.append(root)
-        return
+        if not nested:
+            return
     for e in entries:
         if e.is_dir(follow_symlinks=False) and e.name.lower() not in SKIP and not e.name.startswith("."):
-            _walk(Path(e.path), game, depth - 1, found)
+            _walk(Path(e.path), game, depth - 1, found, nested)
 
 
 def steam_libraries(root: Path) -> list[Path]:
@@ -111,7 +126,7 @@ def _steam(game: Game) -> list[Install]:
 def _heroic(game: Game) -> list[Install]:
     out = []
     for config, store in HEROIC_CONFIGS:
-        for name in ("gog_store/installed.json", "legendary_store/installed.json", "sideload_apps/library.json"):
+        for name, runner in HEROIC_STORES:
             try:
                 data = json.loads((config / name).read_text(errors="replace"))
             except (OSError, ValueError):
@@ -122,17 +137,17 @@ def _heroic(game: Game) -> list[Install]:
             for item in items if isinstance(items, list) else []:
                 if not isinstance(item, dict):
                     continue
-                app = item.get("appName") or item.get("app_name")
+                app = item.get("appName") or item.get("app_name") or ""
                 path = item.get("install_path")
                 if not path and isinstance(item.get("install"), dict):
                     path = item["install"].get("install_path")
                 if not isinstance(path, str) or not path:
                     continue
                 found: list[Path] = []
-                _walk(Path(path), game, 1, found)
+                _walk(Path(path), game, 1, found, nested=True)
                 cfg = config / "GamesConfig" / f"{app}.json" if app else None
                 for f in found:
-                    out.append(Install(f, store, heroic_config=cfg if cfg and cfg.is_file() else None))
+                    out.append(Install(f, store, heroic_config=cfg, heroic_app=str(app), heroic_runner=runner))
     return out
 
 
@@ -196,6 +211,16 @@ def find(game: Game) -> list[Install]:
                 seen.add(key)
                 unique.append(inst)
     return unique
+
+
+def find_with(game: Game, last: str) -> list[Install]:
+    """find(), plus the copy last opened when it is somewhere only the player knew (picked with Browse)."""
+    found = find(game)
+    if last and all(str(i.game) != last for i in found):
+        extra = from_folder(game, Path(last))
+        if extra:
+            found.append(extra)
+    return found
 
 
 def from_folder(game: Game, folder: Path) -> Install | None:

@@ -50,9 +50,13 @@ QPushButton:disabled {{ color: {c['muted']}; background: {c['surface']}; }}
 QPushButton[primary="true"] {{ background: {c['accent']}; color: {c['on_accent']}; border-color: {c['accent']}; font-weight: bold; }}
 QPushButton[primary="true"]:hover {{ background: {c['accent_hover']}; }}
 QPushButton[primary="true"]:disabled {{ background: {c['border']}; color: {c['muted']}; }}
-QLineEdit, QComboBox, QSpinBox, QPlainTextEdit, QListWidget, QTreeWidget, QTextBrowser {{
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit, QListWidget, QTreeWidget, QTextBrowser {{
     background: {c['input']}; color: {c['text']}; border: 1px solid {c['border']}; padding: 3px 5px; }}
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QListWidget:focus, QTreeWidget:focus {{ border-color: {c['accent']}; }}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus, QListWidget:focus, QTreeWidget:focus {{ border-color: {c['accent']}; }}
+QSpinBox::up-button, QDoubleSpinBox::up-button {{ subcontrol-origin: border; subcontrol-position: top right; width: 18px; border-left: 1px solid {c['border']}; background: {c['raised']}; }}
+QSpinBox::down-button, QDoubleSpinBox::down-button {{ subcontrol-origin: border; subcontrol-position: bottom right; width: 18px; border-left: 1px solid {c['border']}; background: {c['raised']}; }}
+QSpinBox::up-arrow, QDoubleSpinBox::up-arrow {{ width: 0; height: 0; border-left: 4px solid {c['raised']}; border-right: 4px solid {c['raised']}; border-bottom: 5px solid {c['text']}; }}
+QSpinBox::down-arrow, QDoubleSpinBox::down-arrow {{ width: 0; height: 0; border-left: 4px solid {c['raised']}; border-right: 4px solid {c['raised']}; border-top: 5px solid {c['text']}; }}
 QComboBox QAbstractItemView {{ background: {c['raised']}; selection-background-color: {c['accent']}; selection-color: {c['on_accent']}; }}
 QListWidget::item, QTreeWidget::item {{ padding: 3px; }}
 QListWidget::item:selected, QTreeWidget::item:selected {{ background: {c['selection']}; color: {c['text']}; }}

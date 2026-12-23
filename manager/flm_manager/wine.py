@@ -37,7 +37,28 @@ class Runner:
     env: dict[str, str]
 
 
-def _proton_scripts(steam_root: Path) -> list[Path]:
+def _natural(name: str) -> list:
+    """Sorts "Proton 10.0" after "Proton 9.0", which plain text does not."""
+    return [(1, int(part), "") if part.isdigit() else (0, 0, part) for part in re.split(r"(\d+)", name.lower()) if part]
+
+
+def _made_by(drive_c: Path | None) -> str:
+    """The folder name of the Proton a prefix was made with ("Proton 9.0 (Beta)"), from Proton's own config_info."""
+    if not drive_c:
+        return ""
+    try:
+        text = (drive_c.parent.parent / "config_info").read_text(errors="replace")
+    except OSError:
+        return ""
+    m = re.search(r"/([^/\n]+)/(?:files|dist)/", text)
+    return m.group(1) if m else ""
+
+
+def _proton_scripts(steam_root: Path, made_by: str = "") -> list[Path]:
+    """Every Proton in this Steam, best last: the one the prefix was made with, else the newest by version.
+
+    Running a prefix through an older Proton than its own can break it.
+    """
     found = []
     for folder in (steam_root / "steamapps/common", steam_root / "compatibilitytools.d", Path.home() / ".steam/root/compatibilitytools.d"):
         try:
@@ -46,8 +67,11 @@ def _proton_scripts(steam_root: Path) -> list[Path]:
                     found.append(d / "proton")
         except OSError:
             continue
-    # Newest last by name: "Proton 9.0" > "Proton 8.0"; Experimental and GE sort high
-    return sorted(found, key=lambda p: p.parent.name.lower())
+    def rank(p: Path):
+        name = p.parent.name
+        # Experimental and Hotfix carry no number to compare, and are not meant as a default
+        return name == made_by, not any(w in name.lower() for w in ("experimental", "hotfix")), _natural(name)
+    return sorted(found, key=rank)
 
 
 def runners(inst: Install, game: Game, scratch: Path) -> list[Runner]:
@@ -65,7 +89,7 @@ def runners(inst: Install, game: Game, scratch: Path) -> list[Runner]:
         # Proton's own script runs on the host for both Steam builds
         if inst.steam_root:
             drive = prefix_mod.drive_c(inst)
-            for script in reversed(_proton_scripts(inst.steam_root)):
+            for script in reversed(_proton_scripts(inst.steam_root, _made_by(drive))):
                 env = dict(base_env)
                 env["STEAM_COMPAT_CLIENT_INSTALL_PATH"] = str(inst.steam_root)
                 if drive:

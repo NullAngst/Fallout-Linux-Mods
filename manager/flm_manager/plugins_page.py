@@ -69,15 +69,21 @@ class PluginsPage(QWidget):
         self.found = {p.name.lower(): p for p in found}
         order = order or plugins.current_order(found)
         if active is None:
-            active = {a.lower() for a in plugins.read_active(self.session.folders.plugins_txt)}
+            active = {a.lower() for a in self.session.active_plugins()}
+        forced = plugins.forced_active(self.session.game_dir, self.session.game)
         vanilla = {m.lower() for m in self.session.game.masters}
         for p in order:
             label = p.name + ("    [master]" if p.is_master else "")
             item = QListWidgetItem(label)
             item.setData(Qt.ItemDataRole.UserRole, p.name)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Checked if p.name.lower() in active else Qt.CheckState.Unchecked)
-            tip = [f"Author: {p.author}" if p.author else "", "Masters: " + ", ".join(p.masters) if p.masters else "", p.error]
+            always = p.name.lower() in forced
+            if always:
+                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsUserCheckable)
+            else:
+                item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked if always or p.name.lower() in active else Qt.CheckState.Unchecked)
+            tip = [f"Author: {p.author}" if p.author else "", "Masters: " + ", ".join(p.masters) if p.masters else "",
+                   "Always on: the game loads it whatever the list says" if always else "", p.error]
             item.setToolTip("\n".join(t for t in tip if t))
             if p.name.lower() in vanilla:
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsDragEnabled)
@@ -104,7 +110,7 @@ class PluginsPage(QWidget):
         order, active = self._state()
         probs = plugins.check(order, active)
         self.problems.setText("\n".join(f"{p.plugin}: {p.text}" for p in probs))
-        notes = known_mods.check(self.session.game_dir, list(self.found.values()), active)
+        notes = known_mods.check(self.session.game, self.session.game_dir, list(self.found.values()), active)
         self.notes.setText("\n".join(notes))
 
     def sort(self) -> None:
@@ -114,13 +120,13 @@ class PluginsPage(QWidget):
         self.fill(plugins.sort(order, self.session.game), {a.lower() for a in active})
 
     def save(self) -> None:
-        if not self.session or not self.session.folders.plugins_txt:
-            self.log("Could not find the game's prefix, so there is no plugins.txt to write")
+        if not self.session:
             return
         order, active = self._state()
-        plugins.apply_order(order)
-        position = {p.name.lower(): i for i, p in enumerate(order)}
-        active.sort(key=lambda n: position[n.lower()])
-        plugins.write_active(self.session.folders.plugins_txt, active)
+        try:
+            self.session.save_plugins(order, active)
+        except (RuntimeError, OSError) as e:
+            self.log(f"Load order not saved: {e}")
+            return
         self.log(f"Saved the load order: {len(active)} of {len(order)} plugins active")
         self.fill()

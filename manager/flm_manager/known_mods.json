@@ -1,32 +1,68 @@
 {
-  "_about": "Notes FLM-Manager shows about specific mods. files: a game-relative path that should not be there. plugins: name is a plugin file; if_master fires when it lists that master; needs_when fires when every plugin in 'when' is active and 'needs' is not.",
+  "_about": "Notes FLM-Manager shows about specific mods. games: which games a rule is for. files: a game-relative path that should not be there. plugins: name is a plugin file; if_master fires when it lists that master; 'when' and 'needs' fire when every plugin in 'when' is active and 'needs' is not.",
   "files": [
     {
+      "games": [
+        "fo3"
+      ],
       "path": "Data/fose/plugins/sr_Fallout_Stutter_Remover.dll",
       "message": "Fallout Stutter Remover is installed. fo3_linux replaces it, and its lock hooks are known to crash current systems. Remove it, or turn off fo3_linux's tick fix and hashtables."
     },
     {
+      "games": [
+        "fo3",
+        "fnv"
+      ],
       "path": "Data/ArchiveInvalidationInvalidated!.bsa",
       "message": "ArchiveInvalidation Invalidated's archive is still here. The game ini fixes do its job now; it can go."
     },
     {
+      "games": [
+        "fo3"
+      ],
       "path": "Games for Windows LIVE Disabler.exe",
       "message": "The Games for Windows LIVE Disabler is not needed: current store builds do not use LIVE and the Anniversary Patcher removes what is left. Its DLC mover is not needed either; the DLC is already in Data."
     },
     {
+      "games": [
+        "fo3"
+      ],
       "path": "xlive.dll",
       "message": "A fake xlive.dll is in the game folder. The current store builds do not load LIVE, so it does nothing; it can go."
+    },
+    {
+      "games": [
+        "fnv"
+      ],
+      "path": "Data/NVSE/Plugins/sr_New_Vegas_Stutter_Remover.dll",
+      "message": "New Vegas Stutter Remover is installed. Viva New Vegas lists it as a cause of periodic crashes. Remove it and use New Vegas Tick Fix, which replaces it."
+    },
+    {
+      "games": [
+        "fnv"
+      ],
+      "path": "Data/NVSE/Plugins/nvac.dll",
+      "message": "NVAC (New Vegas Anti Crash) is installed. Viva New Vegas advises against it: it lets the game run on after errors, which can damage saves, and it hides them from crash loggers. Yvile's Crash Logger shows what is wrong instead."
     }
   ],
   "plugins": [
     {
+      "games": [
+        "fo3"
+      ],
       "name": "Fellout-Full.esp",
       "if_master": "FalloutNV.esm",
       "message": "This Fellout-Full.esp is the New Vegas / Tale of Two Wastelands build (it lists FalloutNV.esm as a master) and crashes Fallout 3 at the menu. Use the one from Fellout 1.21 for Fallout 3."
     },
     {
+      "games": [
+        "fo3"
+      ],
       "name": "Fellout-Full.esp",
-      "when": ["Fellout-Full.esp", "BrokenSteel.esm"],
+      "when": [
+        "Fellout-Full.esp",
+        "BrokenSteel.esm"
+      ],
       "needs": "Fellout-BrokenSteel.esp",
       "message": "Fellout says its Broken Steel add-on is required whenever Broken Steel is active. Install and activate Fellout-BrokenSteel.esp from the Fellout optionals."
     }

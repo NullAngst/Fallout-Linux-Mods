@@ -26,7 +26,7 @@
 namespace
 {
     // Bumped by hand with each release that changes the plugin
-    constexpr std::uint32_t kPluginVersion = 1;
+    constexpr std::uint32_t kPluginVersion = 2;
 
     config::Settings settings;
 
@@ -100,9 +100,11 @@ extern "C" __declspec(dllexport) bool FOSEPlugin_Load(const fose::Interface* fos
     return true;
 }
 
-BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID)
+BOOL WINAPI DllMain(HINSTANCE, DWORD reason, LPVOID process_ending)
 {
-    if (reason == DLL_PROCESS_DETACH)
+    // Only when unloaded on its own. While the process ends, winmm may be
+    // gone already, and the system drops the timer request by itself.
+    if (reason == DLL_PROCESS_DETACH && !process_ending)
         tickfix::release();
     return TRUE;
 }

@@ -105,7 +105,7 @@ cat >"$appdir/flm-manager.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=FLM-Manager
-Comment=Set up and mod Fallout 3 on Linux
+Comment=Set up and mod Fallout 3 and New Vegas on Linux
 Exec=flm-manager %U
 Icon=flm-manager
 Categories=Game;Utility;

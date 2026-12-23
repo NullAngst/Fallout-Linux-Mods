@@ -1,4 +1,4 @@
-"""Plain HTTPS downloads with progress, for FOSE, releases and Nexus files.
+"""Plain HTTPS downloads with progress, for FOSE, xNVSE and Nexus files.
 
 Certificates: the AppImage's Python was built on Ubuntu and looks for the
 certificate store where Ubuntu keeps it. Other distros keep it elsewhere
@@ -70,7 +70,8 @@ def fetch(url: str, dest: Path, progress: Callable[[int, int], None] | None = No
     dest.parent.mkdir(parents=True, exist_ok=True)
     tmp = dest.with_name(dest.name + ".part")
     with urllib.request.urlopen(request(url, headers), timeout=timeout, context=ssl_context()) as r, open(tmp, "wb") as out:
-        total = int(r.headers.get("Content-Length") or 0)
+        length = r.headers.get("Content-Length")
+        total = int(length) if length and length.isdigit() else 0
         done = 0
         while True:
             chunk = r.read(1 << 20)
@@ -80,5 +81,9 @@ def fetch(url: str, dest: Path, progress: Callable[[int, int], None] | None = No
             done += len(chunk)
             if progress:
                 progress(done, total)
+    # A connection that closes early reads as a normal end of file
+    if total and done < total:
+        tmp.unlink(missing_ok=True)
+        raise OSError(f"the download stopped at {done} of {total} bytes; try again")
     tmp.replace(dest)
     return dest

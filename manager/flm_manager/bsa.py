@@ -22,6 +22,10 @@ original size and never looks for the marker, so those files load fine. We
 do the same. A file that cannot give its full original size is kept
 compressed, byte for byte, with bit 30 flipping it back, so the game reads it
 exactly as it did before.
+
+The games cannot read an archive much past 2 GB (their file offsets are signed
+32-bit numbers). New Vegas has archives that would grow past that once
+uncompressed, so decompress() writes those as several.
 """
 
 from __future__ import annotations
@@ -45,6 +49,9 @@ FLAG_EMBED_NAMES = 0x100   # version 104 only
 
 SIZE_TOGGLE = 0x40000000
 SIZE_MASK = 0x3FFFFFFF
+
+# The most one archive may hold. A little under the engine's 2 GiB.
+MAX_ARCHIVE = 2_000_000_000
 
 # Content types for the header's file flags
 CONTENT_MESHES = 0x1
@@ -132,6 +139,18 @@ class Archive:
         """Compressed as a whole. Bethesda marks compression with the archive flag;
         decompress clears it and leaves only damaged files compressed, one by one."""
         return bool(self.flags & FLAG_COMPRESSED) and self.any_compressed()
+
+
+def is_compressed(path: Path) -> bool:
+    """Whether the archive is compressed as a whole, from its header alone (fast enough for a status check)."""
+    with open(path, "rb") as f:
+        head = f.read(HEADER.size)
+    if len(head) < HEADER.size:
+        raise BsaError(f"{path.name}: too short to be an archive")
+    magic, version, _, flags, *_ = HEADER.unpack(head)
+    if magic != MAGIC or version not in (103, 104):
+        raise BsaError(f"{path.name}: not a version 103/104 archive")
+    return bool(flags & FLAG_COMPRESSED)
 
 
 def read(path: Path) -> Archive:
@@ -274,6 +293,65 @@ def _write(path: Path, version: int, flags: int, content: int, folders: list[Fol
         raise
 
 
+Slice = tuple[int, int, int]   # folder index, first file, end file
+
+
+def uncompressed_sizes(archive: Archive) -> list[list[int]]:
+    """Per folder, what each file takes up once stored uncompressed (its embedded name included)."""
+    out = []
+    with open(archive.path, "rb") as f:
+        for fo in archive.folders:
+            row = []
+            for e in fo.files:
+                if not archive.compressed(e):
+                    row.append(e.stored_size)
+                    continue
+                f.seek(e.offset)
+                name = 0
+                if archive.embeds_names:
+                    name = f.read(1)[0] + 1
+                    f.seek(e.offset + name)
+                (original,) = struct.unpack("<I", f.read(4))
+                # A damaged file is kept as stored, which may be the larger of the two
+                row.append(max(name + original, e.stored_size))
+            out.append(row)
+    return out
+
+
+def plan_parts(archive: Archive, sizes: list[list[int]], limit: int) -> list[list[Slice]]:
+    """Splits the archive's files into parts of at most limit bytes, in order.
+
+    Folders stay whole where they fit in one part. Order is kept, so every
+    part is sorted by hash as the game needs.
+    """
+    parts: list[list[Slice]] = [[]]
+    room = limit - HEADER.size
+    for fi, fo in enumerate(archive.folders):
+        head = FOLDER_RECORD.size + len(fo.name) + 2
+        costs = [size + FILE_RECORD.size + len(e.name) + 1 for size, e in zip(sizes[fi], fo.files)]
+        whole = head + sum(costs)
+        if whole > room and whole <= limit - HEADER.size and parts[-1]:
+            parts.append([])
+            room = limit - HEADER.size
+        if whole <= room:
+            parts[-1].append((fi, 0, len(fo.files)))
+            room -= whole
+            continue
+        # A folder bigger than a whole part: fill parts file by file
+        start = 0
+        room -= head
+        for ei, cost in enumerate(costs):
+            if cost > room and (ei > start or parts[-1]):
+                if ei > start:
+                    parts[-1].append((fi, start, ei))
+                parts.append([])
+                room = limit - HEADER.size - head
+                start = ei
+            room -= cost
+        parts[-1].append((fi, start, len(fo.files)))
+    return parts
+
+
 @dataclass
 class DecompressResult:
     inflated: int = 0
@@ -282,22 +360,26 @@ class DecompressResult:
 
 
 def decompress(src: Path, dest: Path, progress: Callable[[int, int], None] | None = None) -> DecompressResult:
-    """Writes src to dest with every file stored uncompressed, where its data allows.
+    """Writes src to dest with every file stored uncompressed, where its data allows. dest may be src."""
+    archive = read(src)
+    return decompress_parts(archive, [[(i, 0, len(fo.files)) for i, fo in enumerate(archive.folders)]], [dest], progress)
+
+
+def decompress_parts(archive: Archive, parts: list[list[Slice]], dests: list[Path],
+                     progress: Callable[[int, int], None] | None = None) -> DecompressResult:
+    """Writes the archive's files uncompressed into one archive per part.
 
     Records, names, hashes, order and flags other than compression stay as
-    they were. A damaged file stays compressed, flagged per file. dest may
-    be src.
+    they were. A damaged file stays compressed, flagged per file.
     """
-    archive = read(src)
     flags = archive.flags & ~FLAG_COMPRESSED
     total = sum(len(fo.files) for fo in archive.folders)
     result = DecompressResult()
     done = 0
-    work = dest if dest != src else src.with_name(src.name + ".flm-new")
-    with open(src, "rb") as f:
-        def payload(fi: int, ei: int) -> tuple[bytes, int]:
+    with open(archive.path, "rb") as f:
+        def payload(folders: list[Folder], fi: int, ei: int) -> tuple[bytes, int]:
             nonlocal done
-            fo = archive.folders[fi]
+            fo = folders[fi]
             e = fo.files[ei]
             prefix, data, original = _split_stored(archive, f, e)
             done += 1
@@ -320,9 +402,12 @@ def decompress(src: Path, dest: Path, progress: Callable[[int, int], None] | Non
             result.inflated += 1
             blob = prefix + got.data
             return blob, len(blob)
-        _write(work, archive.version, flags, archive.content, archive.folders, payload)
-    if work != dest:
-        os.replace(work, dest)
+
+        for part, dest in zip(parts, dests):
+            folders = [Folder(archive.folders[fi].name, archive.folders[fi].hash, archive.folders[fi].files[a:b])
+                       for fi, a, b in part]
+            _write(dest, archive.version, flags, archive.content, folders,
+                   lambda fi, ei, fs=folders: payload(fs, fi, ei))
     return result
 
 

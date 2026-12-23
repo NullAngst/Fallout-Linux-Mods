@@ -32,7 +32,7 @@ jobs:
           ./tick_math_test
           g++ -std=c++20 -O2 -Wall -Wextra -I Fallout_3/src Fallout_3/tests/addresses_test.cpp Fallout_3/src/addresses.cpp -o addresses_test
           ./addresses_test
-          python3 manager/tests/test_core.py
+          python3 -m unittest discover -s manager/tests
           python3 -m pip install --break-system-packages pyflakes
           python3 -m pyflakes manager
 

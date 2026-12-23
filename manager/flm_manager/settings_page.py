@@ -1,4 +1,9 @@
-"""The Settings page: Nexus access, how the base setup behaves, and fo3_linux's own options."""
+"""The Settings page: the mod folder, Nexus access, how the base setup behaves, the Wine prefix, and fo3_linux's own options.
+
+The mod folder, frame cap, ini fixes and prefix are the current game's; the
+rest is shared. fo3_linux's box is only there for a game that has a plugin
+of ours.
+"""
 
 from __future__ import annotations
 
@@ -11,10 +16,11 @@ from PyQt6.QtWidgets import (
 
 from flm_manager import ini_fixes, nexus, sources
 from flm_manager.bethesda_ini import BethesdaIni
-from flm_manager.games import find_ci
+from flm_manager.prefix import drive_c_in
 from flm_manager.session import Session
 from flm_manager.settings import Settings
 from flm_manager.setup_page import open_url
+from flm_manager.steps.our_plugin import installed_file
 
 # fo3_linux.ini options the form shows: section, key, label
 OUR_OPTIONS = (
@@ -26,9 +32,17 @@ OUR_OPTIONS = (
 )
 
 
+def _help(text: str = "") -> QLabel:
+    label = QLabel(text)
+    label.setWordWrap(True)
+    label.setProperty("role", "help")
+    return label
+
+
 class SettingsPage(QWidget):
     changed = pyqtSignal()
     open_folder = pyqtSignal(Path)
+    check_key_requested = pyqtSignal(str)
 
     def __init__(self, settings: Settings, log, parent=None):
         super().__init__(parent)
@@ -40,166 +54,206 @@ class SettingsPage(QWidget):
         scroll.setWidgetResizable(True)
         body = QWidget()
         col = QVBoxLayout(body)
-
-        mf = QGroupBox("Your mod folder")
-        mform = QVBoxLayout(mf)
-        mhint = QLabel("The folder you download Fallout 3 mods into, for example ~/Games/Fallout_Mods/Fallout_3. Keep the "
-                       "archives there as downloaded (zip, 7z or rar); FLM-Manager unpacks its own copy when it installs one. "
-                       "The Setup page finds the patchers and FOSE here, and the Mods page lists everything in it.")
-        mhint.setWordWrap(True)
-        mhint.setProperty("role", "help")
-        mform.addWidget(mhint)
-        mrow = QHBoxLayout()
-        self.mod_folder = QLineEdit()
-        self.mod_folder.setPlaceholderText("Not set")
-        browse = QPushButton("Browse…")
-        browse.clicked.connect(self._browse_mod_folder)
-        open_mf = QPushButton("Open")
-        open_mf.clicked.connect(lambda: self.mod_folder.text().strip() and Path(self.mod_folder.text().strip()).expanduser().is_dir()
-                                and self.open_folder.emit(Path(self.mod_folder.text().strip()).expanduser()))
-        mrow.addWidget(self.mod_folder, 1)
-        mrow.addWidget(browse)
-        mrow.addWidget(open_mf)
-        mform.addLayout(mrow)
-        col.addWidget(mf)
-
-        nx = QGroupBox("Nexus Mods")
-        form = QFormLayout(nx)
-        self.key = QLineEdit(settings.nexus_api_key)
-        self.key.setEchoMode(QLineEdit.EchoMode.Password)
-        self.key.setPlaceholderText("Your personal API key from your Nexus account")
-        show = QPushButton("Show")
-        show.setCheckable(True)
-        show.toggled.connect(lambda on: self.key.setEchoMode(QLineEdit.EchoMode.Normal if on else QLineEdit.EchoMode.Password))
-        krow = QHBoxLayout()
-        krow.addWidget(self.key, 1)
-        krow.addWidget(show)
-        form.addRow("API key", krow)
-        brow = QHBoxLayout()
-        get_key = QPushButton("Get a key")
-        get_key.clicked.connect(lambda: open_url(sources.NEXUS_API_KEY_PAGE))
-        check = QPushButton("Check the key")
-        check.clicked.connect(self.check_key)
-        handler = QPushButton("Handle Mod Manager Download links")
-        handler.clicked.connect(lambda: self.log("nxm handler: " + nexus.register_handler()))
-        brow.addWidget(get_key)
-        brow.addWidget(check)
-        brow.addWidget(handler)
-        brow.addStretch(1)
-        form.addRow("", brow)
-        self.key_state = QLabel("")
-        form.addRow("", self.key_state)
-        col.addWidget(nx)
-
-        base = QGroupBox("Base setup")
-        bform = QFormLayout(base)
-        self.cap = QSpinBox()
-        self.cap.setRange(0, 360)
-        self.cap.setValue(settings.frame_cap)
-        self.cap.setSuffix(" FPS")
-        self.cap.setSpecialValueText("No cap")
-        bform.addRow("Frame cap", self.cap)
-        self.keep = QCheckBox("Keep the original archives when decompressing (uses a few GB)")
-        self.keep.setChecked(settings.keep_bsa_originals)
-        bform.addRow("", self.keep)
-        self.fix_boxes = {}
-        for fix in ini_fixes.FIXES:
-            box = QCheckBox(fix.title)
-            box.setToolTip(fix.why)
-            box.setChecked(fix.key in settings.ini_fixes)
-            self.fix_boxes[fix.key] = box
-            bform.addRow("Ini fix" if fix is ini_fixes.FIXES[0] else "", box)
-        col.addWidget(base)
-
-        ours = QGroupBox("fo3_linux plugin (takes effect next time the game starts)")
-        oform = QVBoxLayout(ours)
-        self.our_boxes = {}
-        for section, key, label in OUR_OPTIONS:
-            box = QCheckBox(label)
-            self.our_boxes[(section, key)] = box
-            oform.addWidget(box)
-        self.our_state = QLabel("")
-        self.our_state.setProperty("role", "help")
-        oform.addWidget(self.our_state)
-        col.addWidget(ours)
-
-        places = QGroupBox("Folders")
-        prow = QHBoxLayout(places)
-        for label, fn in (("Game", lambda: self.session.game_dir), ("Ini and saves", lambda: self.session.folders.my_games),
-                          ("Mod library", lambda: self.session.library.dir)):
-            b = QPushButton(label)
-            b.clicked.connect(lambda _c, f=fn: self.session and f() and self.open_folder.emit(f()))
-            prow.addWidget(b)
-        prow.addStretch(1)
-        col.addWidget(places)
+        for box in (self._mod_folder_box(), self._nexus_box(), self._base_box(), self._prefix_box(), self._plugin_box(), self._places_box()):
+            col.addWidget(box)
         col.addStretch(1)
         scroll.setWidget(body)
         outer.addWidget(scroll, 1)
         row = QHBoxLayout()
         row.addStretch(1)
-        save = QPushButton("Save settings")
-        save.setProperty("primary", True)
-        save.clicked.connect(self.save)
-        row.addWidget(save)
+        self.save_btn = QPushButton("Save settings")
+        self.save_btn.setProperty("primary", True)
+        self.save_btn.clicked.connect(self.save)
+        row.addWidget(self.save_btn)
         outer.addLayout(row)
 
-    def _our_ini(self) -> Path | None:
-        if not self.session:
-            return None
-        data = find_ci(self.session.game_dir, "Data")
-        path = data
-        for part in (*self.session.game.se_plugins.split("/"), self.session.game.our_plugin_ini):
-            path = find_ci(path, part) if path else None
-        return path
+    # -- building --
 
-    def _browse_mod_folder(self) -> None:
-        start = self.mod_folder.text().strip() or str(Path.home() / "Games")
-        name = QFileDialog.getExistingDirectory(self, "Pick the folder you keep your downloaded mods in", str(Path(start).expanduser()))
+    def _folder_row(self, field: QLineEdit, title: str, start: str) -> QHBoxLayout:
+        row = QHBoxLayout()
+        browse = QPushButton("Browse…")
+        browse.clicked.connect(lambda: self._browse(field, title, start))
+        row.addWidget(field, 1)
+        row.addWidget(browse)
+        return row
+
+    def _browse(self, field: QLineEdit, title: str, start: str) -> None:
+        name = QFileDialog.getExistingDirectory(self, title, str(Path(field.text().strip() or start).expanduser()))
         if name:
-            self.mod_folder.setText(name)
+            field.setText(name)
+
+    def _mod_folder_box(self) -> QGroupBox:
+        self.folder_box = QGroupBox("Your mod folder")
+        col = QVBoxLayout(self.folder_box)
+        self.folder_help = _help()
+        col.addWidget(self.folder_help)
+        self.mod_folder = QLineEdit()
+        self.mod_folder.setPlaceholderText("Not set")
+        row = self._folder_row(self.mod_folder, "Pick the folder you keep your downloaded mods in", "~/Games")
+        open_it = QPushButton("Open")
+        open_it.clicked.connect(self._open_mod_folder)
+        row.addWidget(open_it)
+        col.addLayout(row)
+        return self.folder_box
+
+    def _nexus_box(self) -> QGroupBox:
+        box = QGroupBox("Nexus Mods")
+        form = QFormLayout(box)
+        self.key = QLineEdit(self.settings.nexus_api_key)
+        self.key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.key.setPlaceholderText("Your personal API key from your Nexus account")
+        show = QPushButton("Show")
+        show.setCheckable(True)
+        show.toggled.connect(lambda on: self.key.setEchoMode(QLineEdit.EchoMode.Normal if on else QLineEdit.EchoMode.Password))
+        row = QHBoxLayout()
+        row.addWidget(self.key, 1)
+        row.addWidget(show)
+        form.addRow("API key", row)
+        row = QHBoxLayout()
+        get_key = QPushButton("Get a key")
+        get_key.clicked.connect(lambda: open_url(sources.NEXUS_API_KEY_PAGE))
+        check = QPushButton("Check the key")
+        check.clicked.connect(lambda: self.check_key_requested.emit(self.key.text().strip()))
+        handler = QPushButton("Handle Mod Manager Download links")
+        handler.clicked.connect(lambda: self.log("nxm handler: " + nexus.register_handler()))
+        for b in (get_key, check, handler):
+            row.addWidget(b)
+        row.addStretch(1)
+        form.addRow("", row)
+        self.key_state = QLabel("")
+        form.addRow("", self.key_state)
+        return box
+
+    def _base_box(self) -> QGroupBox:
+        box = QGroupBox("Base setup")
+        form = QFormLayout(box)
+        self.cap = QSpinBox()
+        self.cap.setRange(0, 360)
+        self.cap.setSuffix(" FPS")
+        self.cap.setSpecialValueText("No cap")
+        form.addRow("Frame cap", self.cap)
+        self.keep = QCheckBox("Keep the original archives when decompressing (uses a few GB, and Undo needs them)")
+        self.keep.setChecked(self.settings.keep_bsa_originals)
+        form.addRow("", self.keep)
+        self.fix_boxes: dict[str, QCheckBox] = {}
+        for i, fix in enumerate(ini_fixes.FIXES):
+            fix_box = QCheckBox(fix.title)
+            fix_box.setToolTip(fix.why)
+            self.fix_boxes[fix.key] = fix_box
+            form.addRow("Ini fixes" if i == 0 else "", fix_box)
+        return box
+
+    def _prefix_box(self) -> QGroupBox:
+        box = QGroupBox("Wine prefix")
+        col = QVBoxLayout(box)
+        self.prefix_help = _help("Found by itself for Steam, Heroic, Lutris and Bottles. Set it only if the line under the game's "
+                                 "folder says it was not found, or names the wrong one: the folder that holds drive_c, or Steam's compatdata folder for the game.")
+        col.addWidget(self.prefix_help)
+        self.prefix = QLineEdit()
+        col.addLayout(self._folder_row(self.prefix, "Pick the Wine prefix this game runs in", "~"))
+        return box
+
+    def _plugin_box(self) -> QGroupBox:
+        self.plugin_box = QGroupBox("fo3_linux plugin (takes effect next time the game starts)")
+        col = QVBoxLayout(self.plugin_box)
+        self.our_boxes = {}
+        for section, key, label in OUR_OPTIONS:
+            option = QCheckBox(label)
+            self.our_boxes[(section, key)] = option
+            col.addWidget(option)
+        self.our_state = _help()
+        col.addWidget(self.our_state)
+        return self.plugin_box
+
+    def _places_box(self) -> QGroupBox:
+        box = QGroupBox("Folders")
+        row = QHBoxLayout(box)
+        for label, fn in (("Game", lambda: self.session.game_dir), ("Ini and saves", lambda: self.session.folders.my_games),
+                          ("Mod library", lambda: self.session.library.dir), ("Logs", lambda: self.session.library.dir / "logs")):
+            b = QPushButton(label)
+            b.clicked.connect(lambda _c, f=fn: self.session and f() and self.open_folder.emit(f()))
+            row.addWidget(b)
+        row.addStretch(1)
+        return box
+
+    # -- filling --
+
+    def _our_ini(self) -> Path | None:
+        s = self.session
+        return installed_file(s, s.game.our_plugin_ini) if s and s.game.our_plugin else None
 
     def show_session(self, s: Session | None) -> None:
         self.session = s
-        key = s.game.key if s else "fo3"
-        self.mod_folder.setText(self.settings.mod_folders.get(key, ""))
+        self.save_btn.setEnabled(True)
+        for box in (self.folder_box, self.cap, self.prefix, *self.fix_boxes.values()):
+            box.setEnabled(bool(s))
+        self.plugin_box.setVisible(bool(s and s.game.our_plugin))
+        if not s:
+            return
+        mine = self.settings.of(s.game.key)
+        self.folder_box.setTitle(f"Your {s.game.title} mod folder")
+        self.folder_help.setText(f"The folder you download {s.game.title} mods into, for example {s.game.mod_folder_example}. Keep the "
+                                 "archives there as downloaded (zip, 7z or rar); FLM-Manager unpacks its own copy when it installs one. "
+                                 f"The Setup page finds the patchers and {s.game.se_name} here, and the Mods page lists everything in it.")
+        self.mod_folder.setText(mine.mod_folder)
+        self.cap.setValue(mine.frame_cap)
+        self.prefix.setText(self.settings.prefixes.get(str(s.game_dir), ""))
+        self.prefix.setPlaceholderText(str(s.folders.drive_c) if s.folders.drive_c else "Not found")
+        applies = {f.key for f in ini_fixes.for_game(s.game)}
+        wanted = ini_fixes.wanted_keys(s.game, mine.ini_fixes)
+        for key, box in self.fix_boxes.items():
+            box.setVisible(key in applies)
+            box.setChecked(key in wanted)
         ini = self._our_ini()
         for (section, key), box in self.our_boxes.items():
             box.setEnabled(bool(ini))
             box.setChecked(bool(ini) and BethesdaIni(ini).get(section, key) == "1")
         self.our_state.setText(str(ini) if ini else "Install fo3_linux on the Setup page first.")
 
-    def check_key(self) -> None:
-        try:
-            info = nexus.validate(self.key.text().strip())
-            self.key_state.setText(f"Works: {info.get('name', '?')}" + (" (Premium)" if info.get("is_premium") else ""))
-            self.key_state.setProperty("status", "good")
-        except nexus.NexusError as e:
-            self.key_state.setText(str(e))
-            self.key_state.setProperty("status", "bad")
+    def show_key_state(self, text: str, ok: bool) -> None:
+        self.key_state.setText(text)
+        self.key_state.setProperty("status", "good" if ok else "bad")
         self.key_state.style().unpolish(self.key_state)
         self.key_state.style().polish(self.key_state)
 
+    # -- actions --
+
+    def _open_mod_folder(self) -> None:
+        text = self.mod_folder.text().strip()
+        folder = Path(text).expanduser() if text else None
+        if folder and folder.is_dir():
+            self.open_folder.emit(folder)
+
     def save(self) -> None:
-        s = self.settings
-        s.nexus_api_key = self.key.text().strip()
-        s.frame_cap = self.cap.value()
-        s.keep_bsa_originals = self.keep.isChecked()
-        s.ini_fixes = [k for k, b in self.fix_boxes.items() if b.isChecked()]
-        key = self.session.game.key if self.session else "fo3"
+        self.settings.nexus_api_key = self.key.text().strip()
+        self.settings.keep_bsa_originals = self.keep.isChecked()
+        if self.session:
+            self._save_game(self.session)
+        self.settings.save()
+        self.log("Settings saved")
+        self.changed.emit()
+
+    def _save_game(self, s: Session) -> None:
+        mine = self.settings.of(s.game.key)
+        mine.frame_cap = self.cap.value()
+        chosen = [f.key for f in ini_fixes.for_game(s.game) if self.fix_boxes[f.key].isChecked()]
+        mine.ini_fixes = None if tuple(chosen) == ini_fixes.wanted_keys(s.game, None) else chosen
         folder = self.mod_folder.text().strip()
         if folder and not Path(folder).expanduser().is_dir():
             self.log(f"Mod folder {folder} does not exist; not saved")
-        elif folder:
-            s.mod_folders[key] = str(Path(folder).expanduser())
         else:
-            s.mod_folders.pop(key, None)
-        s.save()
+            mine.mod_folder = str(Path(folder).expanduser()) if folder else ""
+        prefix = self.prefix.text().strip()
+        if prefix and not drive_c_in(Path(prefix).expanduser()):
+            self.log(f"{prefix} is not a Wine prefix, since it holds no drive_c; not saved")
+        elif prefix:
+            self.settings.prefixes[str(s.game_dir)] = str(Path(prefix).expanduser())
+        else:
+            self.settings.prefixes.pop(str(s.game_dir), None)
         ini_path = self._our_ini()
         if ini_path:
             ini = BethesdaIni(ini_path)
             changed = [key for (section, key), box in self.our_boxes.items() if ini.set(section, key, "1" if box.isChecked() else "0")]
             if changed:
                 ini.save()
-                self.log(f"fo3_linux.ini: changed {', '.join(changed)}")
-        self.log("Settings saved")
-        self.changed.emit()
+                self.log(f"{ini_path.name}: changed {', '.join(changed)}")

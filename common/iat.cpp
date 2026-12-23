@@ -42,14 +42,14 @@ namespace iat
         return nullptr;
     }
 
-    void* hook(const char* dll, const char* function, void* replacement)
+    bool hook(const char* dll, const char* function, void* replacement, void** original)
     {
         void** where = slot(dll, function);
         if (!where)
-            return nullptr;
-        void* original = *where;
-        if (!patch::write(where, &replacement, sizeof(replacement)))
-            return nullptr;
-        return original;
+            return false;
+        // Before the write: another thread can land in the replacement the moment it is in place
+        if (original)
+            *original = *where;
+        return patch::write(where, &replacement, sizeof(replacement));
     }
 }
