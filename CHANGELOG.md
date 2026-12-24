@@ -2,6 +2,17 @@
 
 Format: [Better Changelogs](https://github.com/NullAngst/Better_Changelogs)
 
+## 2026.12.23 - v0.8.0 - Fixes from the first real runs of F3Forever
+
+* Added the right button layout for Xbox-style controllers the Forever engines do not know. X was read as Y, and Y as X.
+* Added a section to the Build page, and a line in the output when a Forever build starts, saying how many saves the original has and whether that engine can import them.
+* Added a note on the Load order page about the two messages the Updated Unofficial Fallout 3 Patch shows in F3Forever. They are expected.
+* Changed the Forever builds' log files to plain text, without colour codes.
+* Fixed the last tab being cut off by scroll arrows with plenty of room beside it.
+* Fixed the README saying both Forever engines import the original's saves. NVForever does. F3Forever cannot read Fallout 3's saves yet, and its Import page says none were found.
+
+Why: F3Forever ran on a real copy for the first time, with 16 mods, and these are what turned up on this side. What has to be fixed in the engine itself, like its missing music, is listed in Forever_Builds/PLAN.md.
+
 ## 2026.12.23 - v0.7.0 - NVForever and F3Forever, and a new window
 
 * Added NVForever for New Vegas and F3Forever for Fallout 3: new engines that run the games without Wine, as a second build beside the original. The left side has a Play button for each. They have been started with their real releases, but not yet played on a real copy of either game.

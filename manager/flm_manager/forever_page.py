@@ -136,6 +136,12 @@ class ForeverPage(QWidget):
                                  self._folder_button("Open its saves and settings", lambda b: b.home)))
         col.addWidget(box)
 
+        box = Section("Saves from the original")
+        inner = box.column()
+        self.old_saves = help_text()
+        inner.addWidget(self.old_saves)
+        col.addWidget(box)
+
         box = Section("Network")
         inner = box.column()
         self.network = QCheckBox("Let it use the network")
@@ -254,6 +260,7 @@ class ForeverPage(QWidget):
         assert c
         self.clone_text.setText(f"{c.path}\n" + ("Shares its disk space with the original." if c.shared else "A full copy, since this drive cannot share space."))
         self.stale.setVisible(b.clone_is_stale())
+        self.old_saves.setText(b.old_saves)
         self.network.setChecked(b.network)
         self.network_text.setText("Off unless you want co-op, which goes through the project's own server and can ask your router to open a port "
                                   "when you host. Playing alone needs no network. Counts from the next start.")

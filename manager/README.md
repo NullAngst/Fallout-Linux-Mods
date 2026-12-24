@@ -110,6 +110,7 @@ One feature per file in `flm_manager/`. The core needs only the Python standard 
 | `forever/project.py`, `forever/releases.py` | Which Forever engine goes with which game, and what GitHub has of it |
 | `forever/engine.py`, `forever/clone.py` | Downloading and checking an engine; making and deleting its clone of the game |
 | `forever/holds.py`, `forever/profile.py` | What a mod is made of, and the Mod Organizer 2 profile the engine is given |
+| `forever/controllers.py` | The button layout of Xbox-style controllers the engines don't know |
 | `forever/sandbox.py` | The bubblewrap command: everything an engine can and can't reach is in this one file |
 | `forever/build.py`, `forever/shortcuts.py` | The order of all that, for one build; the menu entry and Steam launch option |
 | `cli.py`, `own_command.py` | The command line, and how other programs call this app |

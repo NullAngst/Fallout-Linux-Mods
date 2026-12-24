@@ -25,7 +25,7 @@ from pathlib import Path
 
 from flm_manager import load_order, plugins
 from flm_manager.appimage_env import clean_environment
-from flm_manager.forever import clone, engine, holds, profile, releases, sandbox, shortcuts
+from flm_manager.forever import clone, controllers, engine, holds, profile, releases, sandbox, shortcuts
 from flm_manager.forever.project import Project, for_game
 from flm_manager.forever.releases import CHANNELS, NIGHTLY, STABLE, Release
 from flm_manager.library import Mod
@@ -289,12 +289,26 @@ class Build:
         folder = self.s.folders.my_games
         return next((folder / n for n in ("Saves", "saves") if (folder / n).is_dir()), None) if folder else None
 
+    @property
+    def old_saves(self) -> str:
+        """What becomes of the original's saves in this build, in a sentence or two."""
+        folder = self._old_saves()
+        count = sum(p.suffix.lower() == ".fos" for p in folder.iterdir()) if folder else 0
+        game = self.s.game.title
+        if not count:
+            return f"No saves of the original {game} were found."
+        have = f"The original has {count} save{'s' if count > 1 else ''}. "
+        if self.project.reads_old_saves:
+            return have + f"{self.title}'s Load page can import them. It reads them and cannot change them."
+        return have + f"{self.title} cannot read {game}'s own saves yet, so its Import finds none. They are untouched and still load in the original."
+
     def command(self, program: list[str] | None = None, env: dict[str, str] | None = None) -> list[str]:
         c = self.clone
         if not self.installed or not c:
             raise RuntimeError(f"{self.title} is not installed for this copy of {self.s.game.title}")
         mounts = sandbox.Mounts(self.engine_dir, c.path, self.instance, self.s.library.mods_dir, self.home, self._old_saves())
         start = [f"{sandbox.ENGINE}/{self.project.binary}", "--mo2", sandbox.INSTANCE, "--profile", profile.NAME]
+        env, _names = controllers.add_to(clean_environment() if env is None else env, self.home)
         return sandbox.command(self.project, mounts, sandbox.machine_id(self.dir), self.network, program or start, env)
 
     def play(self, log, wait: bool = False) -> int:
@@ -312,6 +326,10 @@ class Build:
         with open(output, "w", encoding="utf-8", errors="replace") as sink:
             game = subprocess.Popen(self.command(), stdin=subprocess.DEVNULL, stdout=sink, stderr=subprocess.STDOUT,
                                     env=clean_environment(), start_new_session=True)
+        log(self.old_saves)
+        _env, pads = controllers.add_to({}, self.home)
+        if pads:
+            log(f"Gave it the button layout of: {', '.join(pads)}")
         log(f"Started {self.title}, sandboxed, network {'on' if self.network else 'off'}. Its output goes to {output}")
         try:
             code = game.wait(timeout=None if wait else STARTED_AFTER)

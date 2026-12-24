@@ -31,7 +31,7 @@ from flm_manager.settings import Settings  # noqa: E402
 
 try:
     from PyQt6.QtCore import Qt
-    from PyQt6.QtWidgets import QApplication, QMessageBox
+    from PyQt6.QtWidgets import QApplication, QMessageBox, QToolButton
     HAVE_QT = True
 except ImportError:
     HAVE_QT = False
@@ -266,6 +266,24 @@ class WindowTest(unittest.TestCase):
         self.assertEqual((w.build_name, self.names()[("fnv", "forever")]), ("original", "Not installed"), w.output.toPlainText())
         self.assertFalse((w.session.library.dir / "forever").exists())
         self.assertEqual(before, {p.relative_to(self.fnv): p.read_bytes() for p in self.fnv.rglob("*") if p.is_file()})
+
+    def test_every_tab_fits_whichever_is_selected(self):
+        w = self.open()
+        w.show_build("fnv", "forever")
+        self.settle()
+        w.forever_page.get_button.click()
+        self.settle()
+        for width in (1100, 1900):
+            w.resize(width, 860)
+            for build in ("forever", "original"):
+                w.show_build("fnv", build)
+                self.settle()
+                for i in range(w.tabs.count()):
+                    w.tabs.setCurrentIndex(i)          # what a click on it does
+                    self.settle()
+                    ends = max(w.tabs.tabRect(j).right() for j in range(w.tabs.count()))
+                    self.assertLess(ends, w.tabs.width(), f"{build}, {w.tabs.tabText(i)}, window {width} wide")
+                    self.assertFalse([b for b in w.tabs.findChildren(QToolButton) if b.isVisible()])
 
     def test_only_nightlies_and_no_github(self):
         self.listed["stable"] = []

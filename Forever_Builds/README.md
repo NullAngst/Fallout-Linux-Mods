@@ -40,6 +40,8 @@ The engines read plugins, archives and loose files the way the game does. They n
 | All but its DLL | Its files are read, its DLL isn't. Some work without it, some don't. Off until you turn it on |
 | Not used | Nothing in it but a DLL: xNVSE, FOSE, New Vegas Tick Fix, JIP LN and the like |
 
+The Updated Unofficial Fallout 3 Patch puts up two messages when a game starts, saying Command Extender and ButcherPete are missing. Press OK on both. F3Forever has their script functions built in, but tells the patch that neither is installed. Turning the two back on here does nothing.
+
 A mod that needs xNVSE, JIP LN or JohnnyGuitar for its scripts can still work, since the engines have many of those script functions built in. How complete that is changes with every version, so check their release notes.
 
 ## The sandbox
@@ -80,9 +82,22 @@ Clear the line and Steam starts the original again. Nothing in Steam's folder is
 
 Add it to the application menu, on the same page, makes an entry that works for everyone.
 
+## Controllers
+
+The engines know most controllers. An Xbox-style one that isn't in their list has X and Y swapped: the kernel's Xbox driver gives the X button the code for "top button", and they believe it. FLM-Manager looks at what is plugged in when you press Play and hands the engine the right layout, so plug the controller in first. The output names the controllers it did this for.
+
+To use a layout of your own, put a line for your controller in `gamecontrollerdb.txt` in the build's saves and settings folder, in SDL's format. FLM-Manager leaves that controller alone then.
+
 ## Your saves
 
-The Forever builds keep their own saves. To bring an old one over, use the import on the game's own Load page; it finds your original saves by itself. It's one way: the original can't read a Forever save.
+The Forever builds keep their own saves, and the original can't read them.
+
+Bringing an old save over depends on the engine:
+
+- **NVForever:** use Import on the game's own Load page. It finds your New Vegas saves by itself.
+- **F3Forever:** not yet. Import is there, but says it found no saves. It reads the file the way New Vegas writes it, and Fallout 3's saves are laid out differently at the top, so it drops every one. That has to be fixed in F3Forever. Your saves are untouched and still load in the original.
+
+The Build page says which applies, and how many saves the original has.
 
 ## Taking it out
 
@@ -111,6 +126,8 @@ Add `-t fnv` for New Vegas. Without it you get Fallout 3.
 - **"bubblewrap is installed but this system does not let it make a sandbox".** Your distro blocks user namespaces. On Ubuntu 24.04 and later that's AppArmor: `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` turns the block off until the next restart. On a hardened kernel look at `kernel.unprivileged_userns_clone`.
 - **"Could not ask GitHub: ... 403".** GitHub allows 60 unauthenticated questions an hour from one address. Wait an hour.
 - **It ends right after starting.** The message shows the end of its output. All of it is in `logs/nvforever.log` or `logs/f3forever.log` in the library (Settings, Folders, Logs).
+- **No music or background sound in F3Forever.** That's the engine, so far. See [PLAN.md](PLAN.md).
+- **X and Y are swapped.** Plug the controller in before you press Play. If you remapped them in the game's settings earlier, set them back.
 - **A mod works in the original and not here.** Turn it off in the Forever build only, and check whether it needs a DLL.
 - **It looks wrong or crashes in one place.** Try the nightly, or go back a version. Then report it to the engine's own repository, with its log.
 
