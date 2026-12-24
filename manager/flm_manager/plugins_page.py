@@ -131,7 +131,7 @@ class PluginsPage(QWidget):
         self._filling = False
         place = self.build.clone.path if self.build and self.build.clone else s.game_dir
         for label, lines in ((self.problems, [f"{p.plugin}: {p.text}" for p in probs]),
-                             (self.notes, known_mods.check(s.game, place, list(self.found.values()), active))):
+                             (self.notes, known_mods.check(s.game, place, list(self.found.values()), active, bool(self.build)))):
             label.setText("\n".join(lines))
             label.setVisible(bool(lines))
 

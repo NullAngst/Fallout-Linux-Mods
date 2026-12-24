@@ -177,6 +177,8 @@ def command(project: Project, m: Mounts, identity: Path, network: bool, program:
             "--setenv", project.home_env, DATA,
             # Their crash and usage reports: off, and not asked about
             "--setenv", "NVF_REPORTS", "0",
+            # Its output goes to a file, where colour codes are only noise
+            "--setenv", "NO_COLOR", "1",
             "--unshare-all", "--new-session"]
     if network:
         args.append("--share-net")

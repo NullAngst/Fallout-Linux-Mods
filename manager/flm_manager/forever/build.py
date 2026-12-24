@@ -25,7 +25,7 @@ from pathlib import Path
 
 from flm_manager import load_order, plugins
 from flm_manager.appimage_env import clean_environment
-from flm_manager.forever import clone, engine, holds, profile, releases, sandbox, shortcuts
+from flm_manager.forever import clone, controllers, engine, holds, profile, releases, sandbox, shortcuts
 from flm_manager.forever.project import Project, for_game
 from flm_manager.forever.releases import CHANNELS, NIGHTLY, STABLE, Release
 from flm_manager.library import Mod
@@ -308,6 +308,7 @@ class Build:
             raise RuntimeError(f"{self.title} is not installed for this copy of {self.s.game.title}")
         mounts = sandbox.Mounts(self.engine_dir, c.path, self.instance, self.s.library.mods_dir, self.home, self._old_saves())
         start = [f"{sandbox.ENGINE}/{self.project.binary}", "--mo2", sandbox.INSTANCE, "--profile", profile.NAME]
+        env, _names = controllers.add_to(clean_environment() if env is None else env, self.home)
         return sandbox.command(self.project, mounts, sandbox.machine_id(self.dir), self.network, program or start, env)
 
     def play(self, log, wait: bool = False) -> int:
@@ -326,6 +327,9 @@ class Build:
             game = subprocess.Popen(self.command(), stdin=subprocess.DEVNULL, stdout=sink, stderr=subprocess.STDOUT,
                                     env=clean_environment(), start_new_session=True)
         log(self.old_saves)
+        _env, pads = controllers.add_to({}, self.home)
+        if pads:
+            log(f"Gave it the button layout of: {', '.join(pads)}")
         log(f"Started {self.title}, sandboxed, network {'on' if self.network else 'off'}. Its output goes to {output}")
         try:
             code = game.wait(timeout=None if wait else STARTED_AFTER)

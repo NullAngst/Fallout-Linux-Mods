@@ -1,5 +1,5 @@
 {
-  "_about": "Notes FLM-Manager shows about specific mods. games: which games a rule is for. files: a game-relative path that should not be there. plugins: name is a plugin file; if_master fires when it lists that master; 'when' and 'needs' fire when every plugin in 'when' is active and 'needs' is not.",
+  "_about": "Notes FLM-Manager shows about specific mods. games: which games a rule is for. files: a game-relative path that should not be there. plugins: name is a plugin file; if_master fires when it lists that master; 'when' and 'needs' fire when every plugin in 'when' is active and 'needs' is not; active fires when the plugin is active. build: forever is for a rule that is only about NVForever or F3Forever.",
   "files": [
     {
       "games": [
@@ -65,6 +65,15 @@
       ],
       "needs": "Fellout-BrokenSteel.esp",
       "message": "Fellout says its Broken Steel add-on is required whenever Broken Steel is active. Install and activate Fellout-BrokenSteel.esp from the Fellout optionals."
+    },
+    {
+      "games": [
+        "fo3"
+      ],
+      "build": "forever",
+      "name": "Unofficial Fallout 3 Patch.esm",
+      "active": true,
+      "message": "Updated Unofficial Fallout 3 Patch says Command Extender and ButcherPete are missing when a game starts. That is expected here: F3Forever cannot load them, has their script functions built in, and still answers that they are not installed. Press OK twice."
     }
   ]
 }

@@ -24,13 +24,13 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1]), str(Path(__file__).res
 from test_core import plugin_bytes  # noqa: E402
 from test_new_vegas import make_new_vegas  # noqa: E402
 
-from flm_manager import cli, downloads, plugins  # noqa: E402
+from flm_manager import cli, downloads, known_mods, plugins  # noqa: E402
 from flm_manager.bethesda_ini import BethesdaIni  # noqa: E402
 from flm_manager.finder import Install  # noqa: E402
-from flm_manager.forever import clone, engine, holds, releases, sandbox, shortcuts  # noqa: E402
+from flm_manager.forever import clone, controllers, engine, holds, releases, sandbox, shortcuts  # noqa: E402
 from flm_manager.forever.build import Build  # noqa: E402
 from flm_manager.forever.project import F3FOREVER, NVFOREVER  # noqa: E402
-from flm_manager.games import NEW_VEGAS  # noqa: E402
+from flm_manager.games import FALLOUT3, NEW_VEGAS  # noqa: E402
 from flm_manager.session import Session  # noqa: E402
 from flm_manager.settings import Settings  # noqa: E402
 
@@ -297,6 +297,13 @@ class BuildTest(Base):
         b.project = F3FOREVER
         self.assertIn("cannot read", b.old_saves)
 
+    def test_a_note_can_be_about_the_forever_build_only(self):
+        patch = ["Fallout3.esm", "Unofficial Fallout 3 Patch.esm"]
+        found = [plugins.Plugin(n, self.game / n, True) for n in patch]
+        self.assertEqual(known_mods.check(FALLOUT3, self.game, found, patch), [])
+        self.assertIn("Command Extender", known_mods.check(FALLOUT3, self.game, found, patch, forever=True)[0])
+        self.assertEqual(known_mods.check(FALLOUT3, self.game, found, patch[:1], forever=True), [])
+
     def test_command_line(self):
         self._mods()
         self.get()
@@ -325,6 +332,57 @@ class BuildTest(Base):
         self.assertEqual((a.build, a.wait), ("forever", True))
 
 
+class ControllerTest(unittest.TestCase):
+    # The line SDL's database has for an 8BitDo controller on the kernel's Xbox driver, apart from its id and name
+    KNOWN = ("a:b0,b:b1,back:b6,dpdown:h0.4,dpleft:h0.8,dpright:h0.2,dpup:h0.1,guide:b8,leftshoulder:b4,leftstick:b9,lefttrigger:a2,leftx:a0,"
+             "lefty:a1,rightshoulder:b5,rightstick:b10,righttrigger:a5,rightx:a3,righty:a4,start:b7,x:b2,y:b3,platform:Linux,")
+    ID = "03000000c82d00002720000014010000"
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.inputs = self.root / "class"
+
+    def plug_in(self, event: str, name: str, driver: str = "xpad", key: str = "7cdb000000000000 0 0 0 0", axes: str = "3003f") -> None:
+        """A device as sysfs shows it."""
+        port = self.root / "devices" / event
+        device = port / "input"
+        for rel, text in (("id/bustype", "0003"), ("id/vendor", "2dc8"), ("id/product", "2027"), ("id/version", "0114"), ("name", name),
+                          ("capabilities/key", key), ("capabilities/abs", axes)):
+            (device / rel).parent.mkdir(parents=True, exist_ok=True)
+            (device / rel).write_text(text + "\n")
+        (self.root / "drivers" / driver).mkdir(parents=True, exist_ok=True)
+        (port / "driver").symlink_to(self.root / "drivers" / driver)
+        (device / "device").symlink_to(port)
+        (self.inputs / event).mkdir(parents=True)
+        (self.inputs / event / "device").symlink_to(device)
+
+    def test_an_xbox_pad_gets_the_layout_the_database_has(self):
+        self.plug_in("event22", "Generic X-Box pad")
+        env, names = controllers.add_to({"LANG": "C"}, self.root, self.inputs)
+        self.assertEqual((names, env["LANG"]), (["Generic X-Box pad"], "C"))
+        guid, name, *rest = env["SDL_GAMECONTROLLERCONFIG"].split(",")
+        self.assertEqual((guid, name), (self.ID, "Generic X-Box pad"))
+        self.assertEqual(sorted(rest), sorted(self.KNOWN.split(",")))
+
+    def test_leaves_the_rest_alone(self):
+        self.plug_in("event4", "A keyboard", "hid-generic")
+        self.plug_in("event5", "A pad on another driver", "playstation")
+        self.plug_in("event6", "A dance mat", key="f000000000000 0 0 0 0", axes="0")
+        self.assertEqual(controllers.add_to({}, self.root, self.inputs), ({}, []))
+        self.assertEqual(controllers.add_to({}, self.root, self.root / "none"), ({}, []))
+
+    def test_your_own_layout_wins(self):
+        self.plug_in("event22", "Generic X-Box pad")
+        mine = {"SDL_GAMECONTROLLERCONFIG": f"{self.ID},Mine,a:b1,platform:Linux,"}
+        self.assertEqual(controllers.add_to(mine, self.root, self.inputs), (mine, []))
+        other = {"SDL_GAMECONTROLLERCONFIG": "0300,Other,a:b1,platform:Linux,"}
+        self.assertTrue(controllers.add_to(other, self.root, self.inputs)[0]["SDL_GAMECONTROLLERCONFIG"].startswith("0300,Other,"))
+        (self.root / "gamecontrollerdb.txt").write_text(f"{self.ID},Mine,a:b1,platform:Linux,\n")
+        self.assertEqual(controllers.add_to({}, self.root, self.inputs), ({}, []))
+
+
 def sandbox_works() -> bool:
     tool = sandbox.bwrap()
     return bool(tool) and subprocess.run([tool, "--ro-bind", "/", "/", "--unshare-all", "true"], capture_output=True).returncode == 0
@@ -346,6 +404,7 @@ class SandboxTest(Base):
         secret = self.root / "secret.txt"
         secret.write_text("key")
         env = {"HOME": str(Path.home()), "LANG": "en_US.UTF-8", "API_TOKEN": "hunter2", "MANGOHUD": "1"}
+        self.assertEqual(self.run_inside(b, "printf 'plain=%s\\n' \"$NO_COLOR\"", env)["plain"], "1")
         script = f"""
             try() {{ if "$@" >/dev/null 2>&1; then printf yes; else printf no; fi; }}
             printf 'secret=%s\\n' "$(try cat '{secret}')"
